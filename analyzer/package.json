@@ -1,0 +1,8 @@
+{
+  "name": "codetrail-analyzer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "ts-morph": "28.0.0" }
+}
