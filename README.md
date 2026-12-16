@@ -20,8 +20,9 @@ repositories, with source evidence and focused code maps.
 - Cited function inventories and import-based file navigation.
 - Bounded Gemini investigations with read-only tools, source evidence, and a tool trace.
 - Saved investigation reports and paginated per-snapshot history.
+- React workspace for snapshot setup, indexing status, and saved report browsing.
 
-The frontend and visual code maps are not implemented yet.
+Question submission from the frontend and visual code maps are not implemented yet.
 
 ## Layout
 
@@ -38,14 +39,15 @@ backend/
   requirements-dev.txt  Runtime and test dependencies
   .env.example          Configuration template
 compose.yaml            Local PostgreSQL service
+frontend/               React/Vite snapshot workspace and report browser
 ```
 
-Frontend code will be added at the repository root. Personal study notes in
+Frontend code lives at the repository root. Personal study notes in
 study/ and docs/ are ignored by Git, as are local environment files.
 
 ## Setup
 
-Requirements: Python 3.11+, Node.js 22+, npm, and Docker with Compose for local
+Requirements: Python 3.11+, Node.js 22.12+, npm, and Docker with Compose for local
 PostgreSQL. Run from the repository root:
 
 ```bash
@@ -491,3 +493,45 @@ snapshot scoping, pagination, failure handling and migration preflight, using
 SQLite and mocked agent results. The migration suite upgrades/downgrades the
 schema and compares model metadata. Live PostgreSQL migration and Gemini answer
 quality remain separate checks.
+
+## Local frontend
+
+The React workspace connects a public repository, opens its current default-branch
+snapshot, or reopens an existing snapshot UUID. Indexing starts only when you
+click Start indexing; the existing Redis/Celery worker must be running. Pending
+and indexing snapshots refresh every three seconds until ready/failed. Failed
+requests stop polling and show an error; Refresh snapshot retries the read.
+
+Run FastAPI on 127.0.0.1:8000, then in another terminal from the repository root:
+
+```bash
+cd frontend
+npm ci --ignore-scripts
+npm run dev
+```
+
+Open http://127.0.0.1:5173. The Vite server forwards /api requests to FastAPI,
+removing the /api prefix. No API key is configured in browser code, and no CORS
+change is needed for this local proxy. Node.js 22.12+ is required by this setup.
+The last successfully opened snapshot UUID is remembered in browser localStorage;
+it is only a convenience and does not create or identify a user account.
+
+History supports page navigation, manual refresh, and reopening saved reports.
+Reports show findings, proposed changes, uncertainties, source windows, exact
+commit links, and saved tool activity. Evidence labels jump to and open their
+source windows. API/model text is rendered as plain text, not HTML or Markdown.
+Opening snapshots, queuing indexing, and reading history do not call Gemini.
+Questions must still be submitted through /docs in this increment. No map or
+live question interface is included yet.
+
+To verify the static build:
+
+```bash
+npm run build
+npm run preview
+```
+
+Preview runs on http://127.0.0.1:4173 with the same local API proxy. dist/ and
+node_modules/ stay ignored. Production hosting will require a separate /api
+reverse proxy or deployment configuration; Vite's local servers are not the
+production deployment. This remains a local application without authentication.
