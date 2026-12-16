@@ -10,6 +10,8 @@ export default function App() {
   const [repository, setRepository] = useState(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState('');
+  const [investigating, setInvestigating] = useState(false);
+  const locked = !!busy || investigating;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -67,12 +69,12 @@ export default function App() {
         <aside className="panel connection">
           <h2>Open a repository</h2><p className="muted">Connect a public GitHub repository at its default-branch commit.</p>
           <form onSubmit={connect}><label htmlFor="repository">GitHub URL</label>
-            <input id="repository" type="url" required placeholder="https://github.com/owner/repository" value={url} onChange={(e) => setUrl(e.target.value)} disabled={!!busy} />
-            <button disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect repository'}</button></form>
+            <input id="repository" type="url" required placeholder="https://github.com/owner/repository" value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
+            <button disabled={locked}>{busy === 'connect' ? 'Connecting…' : 'Connect repository'}</button></form>
           <div className="divider" />
           <form onSubmit={reopen}><label htmlFor="snapshot">Or reopen a snapshot</label>
-            <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput} onChange={(e) => setSnapshotInput(e.target.value)} disabled={!!busy} />
-            <button className="secondary" disabled={!!busy}>Open snapshot</button></form>
+            <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput} onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
+            <button className="secondary" disabled={locked}>Open snapshot</button></form>
           <p className="muted small">TypeScript .ts files are supported. Connecting does not run Gemini or generate embeddings.</p>
         </aside>
         <div className="content">
@@ -80,15 +82,15 @@ export default function App() {
           {notice && <p role="status" className="notice">{notice}</p>}
           {!activeId && <section className="panel empty"><h2>Your code, at a known commit.</h2><p>Connect a repository or reopen an existing snapshot to begin.</p></section>}
           {activeId && !snapshot && !error && <p role="status">Opening snapshot…</p>}
-          {activeId && <button className="secondary refresh" disabled={!!busy} onClick={() => setRevision((n) => n + 1)}>Refresh snapshot</button>}
+          {activeId && <button className="secondary refresh" disabled={locked} onClick={() => setRevision((n) => n + 1)}>Refresh snapshot</button>}
           {snapshot && <><section className="panel">
             <div className="section-heading"><h2>{repository.owner}/{repository.name}</h2><span className={`badge ${snapshot.status}`}>{snapshot.status}</span></div>
             <dl><dt>Commit</dt><dd><a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer"><code>{snapshot.commit_sha}</code></a></dd>
               <dt>Snapshot ID</dt><dd><code>{snapshot.id}</code></dd></dl>
             {snapshot.error && <p className="error">{snapshot.error}</p>}
-            {snapshot.status !== 'ready' && <button disabled={!!busy || snapshot.status === 'indexing'} onClick={index}>{busy === 'index' ? 'Queuing…' : snapshot.status === 'indexing' ? 'Indexing…' : snapshot.status === 'failed' ? 'Retry indexing' : 'Start indexing'}</button>}
+            {snapshot.status !== 'ready' && <button disabled={locked || snapshot.status === 'indexing'} onClick={index}>{busy === 'index' ? 'Queuing…' : snapshot.status === 'indexing' ? 'Indexing…' : snapshot.status === 'failed' ? 'Retry indexing' : 'Start indexing'}</button>}
             <p className="muted small">{snapshot.status === 'ready' ? 'Source indexing is ready. This does not mean all embeddings are complete.' : 'Indexing requires PostgreSQL, Redis, and the Celery worker. Status refreshes every three seconds.'}</p>
-          </section><History key={snapshot.id} snapshotId={snapshot.id} /></>}
+          </section><History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy} onRunningChange={setInvestigating} /></>}
         </div>
       </div>
     </main>

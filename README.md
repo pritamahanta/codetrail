@@ -21,8 +21,9 @@ repositories, with source evidence and focused code maps.
 - Bounded Gemini investigations with read-only tools, source evidence, and a tool trace.
 - Saved investigation reports and paginated per-snapshot history.
 - React workspace for snapshot setup, indexing status, and saved report browsing.
+- Frontend question submission with saved-report selection and provider-error display.
 
-Question submission from the frontend and visual code maps are not implemented yet.
+Visual code maps are not implemented yet.
 
 ## Layout
 
@@ -521,8 +522,25 @@ Reports show findings, proposed changes, uncertainties, source windows, exact
 commit links, and saved tool activity. Evidence labels jump to and open their
 source windows. API/model text is rendered as plain text, not HTML or Markdown.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
-Questions must still be submitted through /docs in this increment. No map or
-live question interface is included yet.
+Ready snapshots include a question form. It submits one new investigation,
+refreshes history and opens the saved report. Semantic search is optional and
+only available to the agent when vectors exist; turning it off still uses Gemini
+for generation. The question is whitespace-normalized and limited to 2,000
+characters. Questions are independent runs, not a conversation with shared memory.
+
+Investigation requests wait up to 120 seconds in the browser; ordinary reads keep
+their 15-second timeout. While running, duplicate submission and snapshot switching
+are disabled. There is no automatic retry, progress streaming or background job.
+Provider errors are shown inline and the question is retained. After an ambiguous
+timeout or lost connection, refresh history before retrying: the server may have
+saved the result even though the browser did not receive it. Closing/reloading the
+page can abort its connection but does not guarantee cancellation on the server.
+The form does not generate missing embeddings or apply suggested code changes.
+
+The static build and DOM interaction checks use a mock API, not paid generation.
+They verify submission, duplicate prevention, report/history updates, provider
+error display and snapshot locking. Live Gemini quality and visual browser checks
+remain separate checks. No map interface is included yet.
 
 To verify the static build:
 

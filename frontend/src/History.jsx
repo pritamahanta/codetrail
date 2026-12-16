@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import Ask from './Ask.jsx';
 
 const statusText = (value) => value.replaceAll('_', ' ');
 const dateText = (value) => new Date(value).toLocaleString();
@@ -46,7 +47,7 @@ function Report({ id }) {
   </article>;
 }
 
-export default function History({ snapshotId }) {
+export default function History({ snapshotId, ready, onRunningChange }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -59,12 +60,18 @@ export default function History({ snapshotId }) {
       .then(setPage).catch((error) => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [snapshotId, offset, revision]);
+  function showSaved(report) {
+    setSelected(report.id);
+    setOffset(0);
+    setRevision((n) => n + 1);
+  }
   return <section className="panel">
     <div className="section-heading"><div><div className="eyebrow">Workspace</div><h2>Investigations</h2></div>
       <button className="secondary" onClick={() => setRevision((n) => n + 1)}>Refresh history</button></div>
+    <Ask snapshotId={snapshotId} ready={ready} onSaved={showSaved} onRunningChange={onRunningChange} />
     {error && <p role="alert" className="error">{error}</p>}
     {!page && !error && <p role="status">Loading history…</p>}
-    {page?.items.length === 0 && <p className="empty">No reports on this page. Completed investigation responses will appear here. Use the API docs to run an investigation for now.</p>}
+    {page?.items.length === 0 && <p className="empty">No reports on this page. Saved investigation responses will appear here.</p>}
     {page && <><div className="history-list">{page.items.map((item) =>
       <button key={item.id} className={`history-item ${selected === item.id ? 'selected' : ''}`} onClick={() => setSelected(item.id)}>
         <strong>{item.question}</strong><span>{statusText(item.status)} · {dateText(item.created_at)}</span>

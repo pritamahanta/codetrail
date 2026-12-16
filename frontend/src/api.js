@@ -1,5 +1,5 @@
-export async function api(path, { signal, ...options } = {}) {
-  const timeout = AbortSignal.timeout(15000);
+export async function api(path, { signal, timeoutMs = 15000, ...options } = {}) {
+  const timeout = AbortSignal.timeout(timeoutMs);
   let response;
   try {
     response = await fetch(`/api${path}`, {
@@ -9,6 +9,7 @@ export async function api(path, { signal, ...options } = {}) {
     });
   } catch (error) {
     if (signal?.aborted) throw error;
+    if (timeout.aborted) throw new Error('The request timed out while waiting for the API.');
     throw new Error('Cannot reach the API. Check that FastAPI is running on port 8000.');
   }
   const data = await response.json().catch(() => null);
@@ -20,8 +21,8 @@ export async function api(path, { signal, ...options } = {}) {
   return data;
 }
 
-export const post = (path, body) => api(path, {
-  method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+export const post = (path, body, options = {}) => api(path, {
+  ...options, method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 
 const storageKey = 'codetrail.snapshot';
