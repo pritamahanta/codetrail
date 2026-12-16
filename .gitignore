@@ -2,3 +2,7 @@ node_modules/
 __pycache__/
 .venv/
 output.json
+.env
+.env.*
+!.env.example
+/docs/
