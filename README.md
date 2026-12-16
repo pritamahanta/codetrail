@@ -23,6 +23,7 @@ repositories, with source evidence and focused code maps.
 - React workspace for snapshot setup, indexing status, and saved report browsing.
 - Frontend question submission with saved-report selection and provider-error display.
 - Focused import maps derived from investigation evidence and stored file metadata.
+- Same-origin hosted frontend/API, owner-controlled writes, and container configuration.
 
 Live generation quality and deployment still need end-to-end verification.
 
@@ -83,7 +84,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0005 (head), no schema differences, three example files,
-three functions, two import edges, and 104 passing tests. Database tests use
+three functions, two import edges, and 112 passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -110,7 +111,7 @@ Registration normalizes case, an optional .git suffix, and a trailing slash.
 Only HTTPS github.com owner/repository URLs are accepted. Registration does not
 verify existence, visibility, access permissions, or start indexing. Snapshot
 creation performs the separate public-GitHub verification described below. The API has
-no user authentication yet; use this version in your local development environment.
+no user accounts. Production reads are public; an owner token controls writes as described below.
 
 ## Analysis limits
 
@@ -211,8 +212,9 @@ worker in another, both from backend/ with .venv activated:
 python -m celery -A app.workers.celery_app:celery_app worker --loglevel=info --pool=prefork --concurrency=1
 ```
 
-API and worker must use the same checkout, backend/.env, database, and root
-.data directory. The default broker is redis://localhost:6380/0; override it with
+API and worker must use compatible code/configuration and the same database and
+broker. Local CLI operations should share the worker's root .data directory when
+reusing downloaded source. The default broker is redis://localhost:6380/0; override it with
 CODETRAIL_REDIS_URL when needed. This local setup targets Linux prefork workers.
 Do not run CLI processing concurrently with worker jobs for the same snapshot.
 
@@ -451,8 +453,8 @@ This version runs synchronously within the API request, saves returned reports,
 and does not offer background polling. Unknown snapshots return 404, non-ready snapshots 409,
 and invalid questions 422. Missing keys, model-access/quota errors and exhausted
 output-validation retries return 503 with a short explanation. Model access and
-charges depend on the configured Gemini project. This local API has no auth or
-per-user concurrency control; do not expose it as a public paid-agent endpoint.
+charges depend on the configured Gemini project. Hosted writes require owner
+access; there are no user accounts, per-user quotas or concurrency control.
 
 Tests run the actual PydanticAI loop with a scripted FunctionModel, SQLite and
 mocked hybrid retrieval. They cover source reads, tool traces, citation retry,
@@ -551,9 +553,9 @@ npm run preview
 ```
 
 Preview runs on http://127.0.0.1:4173 with the same local API proxy. dist/ and
-node_modules/ stay ignored. Production hosting will require a separate /api
-reverse proxy or deployment configuration; Vite's local servers are not the
-production deployment. This remains a local application without authentication.
+node_modules/ stay ignored. FastAPI can serve the built frontend and /api aliases
+from one origin as described below; Vite's local servers are not the production
+deployment. There are no user accounts or multi-user authorization roles.
 
 ## Focused code maps
 
@@ -636,3 +638,73 @@ Automated tests mock model/HTTP requests, including a transient failure after
 tool execution. They verify retry bounds, source provenance and storage checks.
 Live Gemini availability and answer quality remain unverified. Run the command
 locally to close the outstanding live verification step.
+
+## Hosted application and owner access
+
+The original routes remain available. Every API route also has a /api alias, so
+the built frontend can use same-origin requests. Set CODETRAIL_FRONTEND_DIR to an
+absolute directory containing a built index.html to serve that frontend through
+FastAPI. Leave it unset during ordinary Vite development. Invalid build paths
+fail at startup; no source-directory fallback is served. /docs and /health remain
+available. Health checks indicate process liveness, not database/worker readiness.
+
+With CODETRAIL_ENVIRONMENT=production, an empty CODETRAIL_WRITE_TOKEN makes the
+application read-only. A configured token requires Authorization: Bearer TOKEN
+for every non-GET/HEAD/OPTIONS request, including registration, indexing, hybrid
+search and investigation POSTs. Missing/wrong credentials return 401; disabled
+writes return 403 before any model/queue action. Reads remain public. Development
+without a token preserves the previous workflow; a configured token also protects
+development writes. This is a single-owner demo guard, not user-account auth.
+
+Generate a token locally with python -c "import secrets; print(secrets.token_urlsafe(32))"
+and place it in backend/.env as CODETRAIL_WRITE_TOKEN. Use runtime environment
+configuration on a cloud service. Never put it in source code, Git, build args or
+Vite variables. In the browser, use Owner access → Use token. The token stays in
+module memory for that tab and is sent only on write requests. Reloading or Clear
+token removes it. The server validates it on each request; setting it in the UI
+does not prove it is correct. Use HTTPS when hosted. Swagger's Authorize button
+also accepts the token. The verification CLI reads the local configured write
+token automatically. No secret is included in workspace links.
+
+An opened snapshot updates the address to /?snapshot=UUID. Sharing that URL opens
+the same workspace in a fresh browser; the recipient can browse public history
+and maps. No owner token is transferred. Older localStorage reopening still works.
+
+## Container setup
+
+Dockerfile builds the frontend and analyzer in a Node 24 stage, then runs the
+Python API as a non-root user. Node is also present for worker-side TypeScript
+analysis. Secrets, local dependencies, study notes and downloads are excluded
+from the build context. One image can run either the API or the Celery worker.
+PORT controls the listening port (default 8000), bound to 0.0.0.0. Production and
+the built frontend path are configured in the image; writes default to disabled.
+
+For a local production-style check, ensure backend/.env exists and stop your
+native API/Celery processes. From the repository root:
+
+```bash
+docker compose -f compose.yaml -f compose.app.yaml config --quiet
+docker compose -f compose.yaml -f compose.app.yaml build api
+docker compose -f compose.yaml -f compose.app.yaml run --rm migrate
+docker compose -f compose.yaml -f compose.app.yaml up -d api worker
+```
+
+Open http://127.0.0.1:8080 and reopen an existing snapshot. The overlay reuses
+the base database/Redis services and named volumes, overrides container addresses
+to db:5432 and redis:6379, and enforces production mode. Without an owner token,
+reads work and writes are disabled. Supply the backend/.env token through Owner
+access to enable writes. The worker stores temporary source under its writable
+.data directory; the API reads indexed source from PostgreSQL and needs no shared
+download volume. Ready snapshots and saved reports survive worker replacement.
+Run only one migration process at a time before starting the new API/worker.
+
+Inspect logs with docker compose -f compose.yaml -f compose.app.yaml logs --tail=80 api worker.
+To return to native development, stop only the app services with docker compose
+-f compose.yaml -f compose.app.yaml stop api worker. Do not delete data volumes.
+Clear the local write token if you want development writes without owner access.
+
+These files prepare deployment; they do not provision cloud resources. Automated
+tests verify access controls, API aliases and static serving; the frontend build,
+graph tests, real HTTP/DOM access flow and Compose YAML checks are verified.
+A Docker engine is unavailable in the authoring environment, so the actual image
+build and container startup must be verified locally with the commands above.

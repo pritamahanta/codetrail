@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, post, rememberedSnapshot, rememberSnapshot } from './api.js';
+import { api, post, rememberedSnapshot, rememberSnapshot, setOwnerToken } from './api.js';
 import History from './History.jsx';
 
 export default function App() {
@@ -14,6 +14,8 @@ export default function App() {
   const locked = !!busy || investigating;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [tokenInput, setTokenInput] = useState('');
+  const [ownerSet, setOwnerSet] = useState(false);
 
   useEffect(() => {
     setSnapshot(null); setRepository(null); setError('');
@@ -61,7 +63,7 @@ export default function App() {
 
   return <>
     <header className="topbar"><a className="brand" href="/">CodeTrail<span> / repository workspace</span></a>
-      <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer">API docs ↗</a></header>
+      <a href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a></header>
     <main>
       <div className="intro"><div className="eyebrow">Follow the source</div><h1>A workspace for understanding code.</h1>
         <p>Open a commit snapshot, follow its indexing status, and revisit investigations with source evidence.</p></div>
@@ -76,6 +78,18 @@ export default function App() {
             <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput} onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
             <button className="secondary" disabled={locked}>Open snapshot</button></form>
           <p className="muted small">TypeScript .ts files are supported. Connecting does not run Gemini or generate embeddings.</p>
+          <details><summary>Owner access</summary><form onSubmit={(event) => {
+            event.preventDefault(); setOwnerToken(tokenInput.trim()); setOwnerSet(true); setTokenInput('');
+          }}>
+            <label htmlFor="owner-token">Owner token</label>
+            <input id="owner-token" type="password" autoComplete="off" required value={tokenInput}
+              disabled={locked} onChange={(event) => setTokenInput(event.target.value)} />
+            <button className="secondary" disabled={locked}>Use token</button>
+          </form>
+          <p className="muted small">{ownerSet ? 'Token set for this tab; the server checks it on write requests.' : 'Hosted writes require the owner token. Reads stay public. Local development may not need a token.'}</p>
+          {ownerSet && <button className="secondary" disabled={locked} onClick={() => {
+            setOwnerToken(''); setOwnerSet(false);
+          }}>Clear token</button>}</details>
         </aside>
         <div className="content">
           {error && <p role="alert" className="error">{error}</p>}

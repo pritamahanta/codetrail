@@ -7,6 +7,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.agent.schemas import InvestigationRequest
+from app.config import Settings
 from app.schemas.investigations import SavedInvestigation
 from app.schemas.retrieval import SourceResponse
 from app.schemas.snapshots import SnapshotResponse
@@ -77,7 +78,10 @@ def main() -> int:
             nonlocal posted
             if request.method == 'POST':
                 posted = True
-        with httpx.Client(base_url=args.api_url.rstrip('/'), timeout=120, event_hooks={'request': [track]}) as client:
+        token = Settings().write_token.get_secret_value()
+        headers = {'Authorization': f'Bearer {token}'} if token else {}
+        with httpx.Client(base_url=args.api_url.rstrip('/'), timeout=120, headers=headers,
+                          event_hooks={'request': [track]}) as client:
             report = verify(client, args.snapshot_id, args.question, args.semantic)
         print(f'Report: {report.id}; status: {report.status}; commit: {report.commit_sha}')
         print(f'Checked {len(report.evidence)} source windows; saved report round-trip matches')

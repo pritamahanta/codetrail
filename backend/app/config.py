@@ -24,3 +24,5 @@ class Settings(BaseSettings):
     redis_url: SecretStr = SecretStr("redis://localhost:6380/0")
     gemini_api_key: SecretStr = SecretStr('')
     agent_model: str = Field(default='gemini-4-hydrogen', min_length=1, max_length=100)
+    write_token: SecretStr = SecretStr('')
+    frontend_dir: Path | None = None

@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
+from fastapi.staticfiles import StaticFiles
 
+from app.access import install_write_access
 from app.config import Settings
 from app.db.session import build_engine
 from app.routes.health import router as health_router
@@ -32,12 +34,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.include_router(health_router)
-    app.include_router(repositories_router)
-    app.include_router(snapshots_router)
-    app.include_router(jobs_router)
-    app.include_router(investigations_router)
-    app.include_router(retrieval_router)
+    router = APIRouter()
+    for routes in (health_router, repositories_router, snapshots_router, jobs_router,
+                   investigations_router, retrieval_router):
+        router.include_router(routes)
+    app.include_router(router)
+    app.include_router(router, prefix='/api', include_in_schema=False)
+    install_write_access(app, settings)
+    if settings.frontend_dir is not None:
+        if not (settings.frontend_dir / 'index.html').is_file():
+            raise ValueError('CODETRAIL_FRONTEND_DIR must contain a built index.html')
+        app.mount('/', StaticFiles(directory=settings.frontend_dir, html=True), name='frontend')
     return app
 
 
