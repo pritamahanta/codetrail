@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,3 +18,6 @@ class Settings(BaseSettings):
 
     app_name: str = Field(default="CodeTrail", min_length=1)
     environment: Literal["development", "test", "production"] = "development"
+    database_url: SecretStr = SecretStr(
+        "postgresql+psycopg://codetrail:codetrail@localhost:5434/codetrail"
+    )

@@ -6,3 +6,5 @@ output.json
 .env.*
 !.env.example
 /docs/
+/study/
+/.data/
