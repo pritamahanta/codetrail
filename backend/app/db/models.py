@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Text, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid, func
+from sqlalchemy import JSON, Text, Integer, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -45,3 +45,20 @@ class SourceFile(Base):
     content: Mapped[str] = mapped_column(Text)
     functions: Mapped[list] = mapped_column(JSON)
     imports: Mapped[list] = mapped_column(JSON)
+
+
+class CodeChunk(Base):
+    __tablename__ = 'code_chunks'
+    __table_args__ = (
+        UniqueConstraint('file_id', 'start_line', 'end_line', name='uq_chunk_file_range'),
+        CheckConstraint('start_line >= 1 AND end_line >= start_line', name='ck_chunk_lines'),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('source_files.id', ondelete='CASCADE'), index=True)
+    start_line: Mapped[int] = mapped_column(Integer)
+    end_line: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str | None] = mapped_column(String(500))
+    content: Mapped[str] = mapped_column(Text)
+    chunker_version: Mapped[str] = mapped_column(String(20), server_default='v1')

@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Repository, Snapshot, SourceFile
+from app.db.models import Repository, Snapshot, SourceFile, CodeChunk
 from app.db.session import get_db
-from app.schemas.retrieval import SearchResponse, SourceResponse
-from app.services.retrieval import SourceTooLarge, read_source, search_code
+from app.schemas.retrieval import SearchResponse, SourceResponse, ChunkPage, ChunkResponse
+from app.services.retrieval import SourceTooLarge, read_source, search_code, source_url
 
 router = APIRouter(prefix='/snapshots/{snapshot_id}', tags=['retrieval'])
 Database = Annotated[Session, Depends(get_db)]
@@ -46,3 +46,20 @@ def source(snapshot_id: UUID, file_id: UUID, db: Database,
         raise HTTPException(413, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.get('/chunks', response_model=ChunkPage)
+def chunks(snapshot_id: UUID, db: Database, offset: int = Query(0, ge=0),
+           limit: int = Query(10, ge=1, le=20)) -> ChunkPage:
+    snapshot, repo = ready_snapshot(db, snapshot_id)
+    rows = db.execute(select(CodeChunk, SourceFile.path).join(SourceFile, CodeChunk.file_id == SourceFile.id)
+                      .where(SourceFile.snapshot_id == snapshot_id)
+                      .order_by(SourceFile.path, CodeChunk.start_line, CodeChunk.end_line)
+                      .offset(offset).limit(limit + 1)).all()
+    return ChunkPage(snapshot_id=snapshot_id, commit_sha=snapshot.commit_sha, offset=offset,
+                     limit=limit, has_more=len(rows) > limit, items=[ChunkResponse(
+                         id=chunk.id, file_id=chunk.file_id, path=path, name=chunk.name, kind=chunk.kind,
+                         start_line=chunk.start_line, end_line=chunk.end_line, content=chunk.content,
+                         chunker_version=chunk.chunker_version,
+                         source_url=source_url(repo, snapshot, path, chunk.start_line, chunk.end_line),
+                     ) for chunk, path in rows[:limit]])

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.analysis.index import IndexingError, index_snapshot
 from app.config import ROOT, Settings
-from app.db.models import Base, Repository, Snapshot, SourceFile
+from app.db.models import Base, Repository, Snapshot, SourceFile, CodeChunk
 from app.db.session import build_engine
 from app.main import create_app
 
@@ -57,6 +57,7 @@ class IndexingTests(unittest.TestCase):
             self.assertEqual(rows[0].imports[0]['target'], 'jobs.ts')
             self.assertEqual(rows[2].functions[0]['name'], 'isJobOpen')
             self.assertIn('return now < deadline', rows[2].content)
+            self.assertGreater(db.scalar(select(func.count()).select_from(CodeChunk)), 0)
 
     def test_wrong_manifest_fails_without_partial_rows_then_retry_succeeds(self):
         self.manifest['commit_sha'] = 'b' * 40

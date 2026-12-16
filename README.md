@@ -14,6 +14,7 @@ repositories, with source evidence and focused code maps.
 - Structural indexing into PostgreSQL and a paginated file metadata endpoint.
 - API-triggered download/index jobs through Celery and Redis.
 - Snapshot-scoped keyword search and bounded source windows with commit citations.
+- Persisted, function-aware code chunks for the upcoming embedding step.
 
 Retrieval, the investigation agent, and
 the frontend are not implemented yet.
@@ -73,8 +74,8 @@ python -m unittest discover -s tests -v
 python -m uvicorn app.main:app --reload
 ```
 
-Expected: migration 0002 (head), no schema differences, three example files,
-three functions, two import edges, and forty-nine passing tests. Database tests use
+Expected: migration 0003 (head), no schema differences, three example files,
+three functions, two import edges, and fifty-four passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -250,3 +251,31 @@ Unknown snapshots/files return 404, and non-ready snapshots return 409. File IDs
 are scoped to their snapshot. This initial keyword implementation scans matching
 source text in SQL and is intended for bounded small repositories, not large
 multi-repository search. Embeddings and hybrid ranking are still planned.
+
+## Code chunks
+
+Migration 0003 adds code_chunks. New structural indexes create chunks in the same
+transaction as source files. Existing ready snapshots need a one-time backfill,
+from backend/ with .venv activated:
+
+```bash
+python -m alembic upgrade head
+python -m app.analysis.chunks SNAPSHOT_UUID
+```
+
+GET /snapshots/{id}/chunks?offset=0&limit=10 returns stored chunks with file IDs,
+names where available, line ranges, source content, and commit-specific URLs.
+Limit is 1–20. This endpoint requires a ready snapshot. A ready snapshot created
+before this migration may have no chunks until backfilled.
+
+The v1 chunker uses top-level function ranges when available and bounded windows
+for surrounding code. Larger sections are split with up to five overlapping
+lines. Chunks contain at most 60 lines and 6,000 characters. Empty sections and
+individual lines longer than 6,000 characters are omitted from chunks, but their
+source remains stored. These are character limits, not model token limits.
+Stable chunk IDs depend on file ID, source range, version, and content. Repeating
+a backfill replaces only that snapshot's chunks transactionally with stable IDs
+for unchanged chunks. Chunking does not call Gemini or create embeddings yet.
+Backfill may replace chunk rows; do not use it concurrently with future embedding
+jobs until their lifecycle handling is implemented. Restart API/worker after
+installing this patch so they load the new indexing code.

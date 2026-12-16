@@ -6,13 +6,14 @@ import sys
 from pathlib import Path, PurePosixPath
 from uuid import UUID
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, update, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from analyze import analyze
+from app.analysis.chunks import build_chunks
 from app.config import ROOT, Settings
-from app.db.models import Snapshot, SourceFile
+from app.db.models import CodeChunk, Snapshot, SourceFile
 from app.db.session import build_engine
 from app.schemas.analysis import AnalysisResult
 
@@ -75,8 +76,13 @@ def index_snapshot(engine, snapshot_id: UUID, storage: Path) -> int:
     try:
         rows = prepare_files(snapshot_id, sha, storage / str(snapshot_id))
         with Session(engine) as db:
+            db.execute(delete(CodeChunk).where(CodeChunk.file_id.in_(
+                select(SourceFile.id).where(SourceFile.snapshot_id == snapshot_id),
+            )))
             db.execute(delete(SourceFile).where(SourceFile.snapshot_id == snapshot_id))
             db.add_all(rows)
+            db.flush()
+            db.add_all([chunk for file in rows for chunk in build_chunks(file)])
             db.execute(update(Snapshot).where(Snapshot.id == snapshot_id).values(status='ready', error=None))
             db.commit()
         return len(rows)

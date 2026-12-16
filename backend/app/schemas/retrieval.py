@@ -29,3 +29,25 @@ class SourceResponse(BaseModel):
     total_lines: int
     content: str
     source_url: str
+
+
+class ChunkResponse(BaseModel):
+    id: UUID
+    file_id: UUID
+    path: str
+    name: str | None
+    kind: str
+    start_line: int
+    end_line: int
+    content: str
+    source_url: str
+    chunker_version: str
+
+
+class ChunkPage(BaseModel):
+    snapshot_id: UUID
+    commit_sha: str
+    items: list[ChunkResponse]
+    offset: int
+    limit: int
+    has_more: bool
