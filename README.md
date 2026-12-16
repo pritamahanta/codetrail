@@ -1,117 +1,88 @@
-# CodeTrail — increment 01
+# CodeTrail
 
-Goal: prove that Python can invoke a TypeScript analyzer and receive useful,
-source-grounded JSON. This is a local prototype, not the full application.
+CodeTrail is being built to investigate questions and proposed changes in GitHub
+repositories, with source evidence and focused code maps.
 
-## Run
+## Current capabilities
 
-Prerequisites: Python 3.10+ and Node.js 22+ with npm. No API keys, Python packages,
-database, or Docker are needed. Commands assume you are inside `codetrail`.
+- Local TypeScript analysis: top-level functions, source locations, import edges.
+- FastAPI health endpoint and validated environment configuration.
+- PostgreSQL models and migrations for repositories and commit snapshots.
+
+GitHub ingestion, repository endpoints, retrieval, the investigation agent, and
+the frontend are not implemented yet.
+
+## Layout
+
+```text
+backend/
+  app/                  FastAPI application, settings, database models/sessions
+  analyzer/             Node-based TypeScript analyzer
+  fixtures/             Small example repositories
+  migrations/           Alembic schema history
+  tests/                Analyzer, API, and database tests
+  analyze.py            Local analyzer CLI
+  alembic.ini           Migration configuration
+  requirements.txt      Runtime dependencies
+  requirements-dev.txt  Runtime and test dependencies
+  .env.example          Configuration template
+compose.yaml            Local PostgreSQL service
+```
+
+Frontend code will be added at the repository root. Personal study notes in
+study/ and docs/ are ignored by Git, as are local environment files.
+
+## Setup
+
+Requirements: Python 3.10+, Node.js 22+, npm, and Docker with Compose for local
+PostgreSQL. Run from the repository root:
 
 ```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 npm ci --prefix analyzer --ignore-scripts
-python3 analyze.py
-python3 -m unittest discover -s tests -v
 ```
 
-The default example should return **3 files, 3 functions, and 2 import edges**.
-An unknown import keeps `target: null`; it does not generate a verified edge.
+Copy backend/.env.example to backend/.env if that file does not already exist.
+The default database URL uses localhost:5434 and the local Compose credentials.
+For an external database, configure CODETRAIL_DATABASE_URL in backend/.env using
+a postgresql+psycopg:// URL and the provider's required TLS parameters.
 
-Analyze another small trusted TypeScript directory:
+Start PostgreSQL from the repository root in another terminal:
 
 ```bash
-python3 analyze.py /absolute/path/to/source
+docker compose up -d --wait db
 ```
 
-Save the output if helpful:
+From backend/ with the virtual environment activated:
 
 ```bash
-python3 analyze.py > output.json
+python -m alembic upgrade head
+python -m alembic current
+python -m alembic check
+python analyze.py
+python -m unittest discover -s tests -v
+python -m uvicorn app.main:app --reload
 ```
 
-## Read these files in order
+Expected: migration 0001 (head), no schema differences, three example files,
+three functions, two import edges, and ten passing tests. Database tests use
+temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
+connection and schema separately.
 
-1. `fixtures/tiny-app/jobs.ts`: a named function that checks a deadline.
-2. `fixtures/tiny-app/applications.ts`: imports and uses that function.
-3. `fixtures/tiny-app/controller.ts`: an arrow function that imports application logic.
-4. `analyze.py`: Python's subprocess bridge and CLI.
-5. `analyzer/index.mjs`: source discovery, syntax analysis, JSON output.
+- Health endpoint: http://127.0.0.1:8000/health
+- Interactive API documentation: http://127.0.0.1:8000/docs
 
-The analyzer runner is JavaScript (`.mjs`) so it needs no compilation step.
-The code it *analyzes* is TypeScript. FastAPI will later call the same Python layer.
+The health endpoint returns {"status":"ok"} and checks HTTP liveness only.
+Application startup does not create tables; use Alembic for schema changes.
+Compose database data persists in a named volume across container restarts.
 
-## Walkthrough
+## Analysis limits
 
-`analyze.py` resolves a directory, locates Node, and calls `subprocess.run`.
-The arguments are a list, not a shell command string. `capture_output=True`
-captures stdout and stderr; `text=True` decodes them into strings. The 30-second
-timeout prevents an indefinitely running child. Python waits for this child;
-this work will eventually run in a background worker, not an async API handler.
-
-Node loads the analyzer's own dependencies. The analyzer opens target `.ts` files
-as text through ts-morph, which builds an abstract syntax tree (AST): a structured
-representation of declarations and expressions. It does not execute target code.
-
-We collect top-level named function declarations and top-level variables whose
-initializers are arrow functions or function expressions. Each result has a name,
-kind, and 1-based inclusive start/end lines. Imports retain their module specifier
-and line number. A resolved target must belong to the indexed file set before we
-emit an `imports` edge.
-
-Node writes JSON to stdout. Errors go to stderr with a nonzero exit status.
-Python checks that status, parses stdout using `json.loads`, checks the schema
-version, and prints formatted JSON. The version check is deliberately minimal;
-full typed response validation belongs in a later increment.
-
-Example edge:
-
-```json
-{
-  "source": "applications.ts",
-  "target": "jobs.ts",
-  "kind": "imports",
-  "line": 1
-}
-```
-
-This proves an import exists. It does **not** prove runtime execution order.
-
-## Boundaries
-
-- Only `.ts` files, excluding `.d.ts`; no TSX, JavaScript, or Python analysis yet.
-- Excludes node_modules, dist, build, .git, and symlink entries.
-- Does not load the target tsconfig; aliases and complex module resolution may fail.
-- No class methods, nested-function inventory, re-export edges, or call graph yet.
-- No type-checking guarantee: parsing does not establish that a project compiles.
-- Empty directories produce an empty result. Unresolved imports stay explicit.
-- No GitHub fetching, AI, embeddings, FastAPI, database, or UI in this increment.
-- Intended for small local fixtures; size/output quotas and stronger isolation are
-  required before processing public user submissions.
-
-## Verification
-
-The integration tests check exact fixture symbols/edges and source lines, unknown
-imports, excluded dependencies, directory paths with spaces, empty inputs, and CLI
-errors. A fixture containing a top-level throw verifies that analysis does not
-execute the source.
-
-## Your learning checkpoint
-
-1. Why use stdout for JSON and stderr for errors?
-2. Why does an import edge not prove that a function is called?
-3. Add a top-level arrow function to jobs.ts. Run the analyzer and check that its
-   name and location appear. Undo it before rerunning the exact-fixture tests.
-
-Stop here until the Python-to-Node flow is clear. Next increment: a minimal
-FastAPI foundation; no agent or database until its request flow is understood.
-
-Suggested first commit after running locally:
-
-```bash
-git init
-git add .
-git commit -m "Add local TypeScript analysis prototype"
-```
-
-The `.gitignore` excludes installed dependencies and generated output. Never add
-`node_modules` to Git.
+The analyzer reads source without executing it. It handles .ts files excluding
+declaration files, top-level functions/function-valued variables, and resolvable
+imports. It skips symlinks and common dependency/build directories. It does not
+load the target tsconfig or guarantee full module resolution. Import edges do
+not establish runtime execution order.
