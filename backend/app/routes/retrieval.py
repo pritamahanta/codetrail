@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from collections.abc import Callable
 from uuid import UUID
 
@@ -16,6 +16,8 @@ from app.services.embeddings import MODEL, DIMENSIONS, PROFILE
 from app.services.embeddings import EmbeddingError, GeminiEmbeddings
 from app.services.hybrid import NoEmbeddingsError, retrieve_chunks
 from app.schemas.retrieval import ChunkSearchRequest, ChunkSearchResponse
+from app.schemas.navigation import FunctionPage, NeighborPage
+from app.services.navigation import file_functions, file_neighbors, navigation_file
 
 router = APIRouter(prefix='/snapshots/{snapshot_id}', tags=['retrieval'])
 Database = Annotated[Session, Depends(get_db)]
@@ -102,3 +104,24 @@ def ranked_search(snapshot_id: UUID, payload: ChunkSearchRequest, db: Database,
         raise HTTPException(409, str(exc)) from exc
     except EmbeddingError as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+@router.get('/files/{file_id}/functions', response_model=FunctionPage)
+def functions(snapshot_id: UUID, file_id: UUID, db: Database, offset: int = Query(0, ge=0),
+              limit: int = Query(20, ge=1, le=100)) -> FunctionPage:
+    snapshot, repo = ready_snapshot(db, snapshot_id)
+    file = navigation_file(db, snapshot_id, file_id)
+    if file is None:
+        raise HTTPException(404, 'File not found in this snapshot')
+    return file_functions(repo, snapshot, file, offset, limit)
+
+
+@router.get('/files/{file_id}/neighbors', response_model=NeighborPage)
+def neighbors(snapshot_id: UUID, file_id: UUID, db: Database,
+              direction: Literal['incoming', 'outgoing', 'both'] = 'both',
+              offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)) -> NeighborPage:
+    snapshot, repo = ready_snapshot(db, snapshot_id)
+    file = navigation_file(db, snapshot_id, file_id)
+    if file is None:
+        raise HTTPException(404, 'File not found in this snapshot')
+    return file_neighbors(db, repo, snapshot, file, direction, offset, limit)

@@ -17,6 +17,7 @@ repositories, with source evidence and focused code maps.
 - Persisted, function-aware code chunks for retrieval.
 - Explicit, resumable Gemini embeddings in PostgreSQL/pgvector.
 - Semantic and hybrid chunk retrieval with embedding-coverage reporting.
+- Cited function inventories and import-based file navigation.
 
 The investigation agent and frontend are not implemented yet.
 
@@ -76,7 +77,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0004 (head), no schema differences, three example files,
-three functions, two import edges, and seventy-one passing tests. Database tests use
+three functions, two import edges, and seventy-seven passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -370,3 +371,30 @@ queries, and endpoint behavior with mocked Gemini/vector execution. They do not
 execute the cosine operator in SQLite. Verify the live endpoint against your
 PostgreSQL database, and judge result relevance using known questions before
 claiming retrieval accuracy. No new migration or dependency is needed here.
+
+## File navigation
+
+For an indexed file ID in a ready snapshot:
+
+- GET /snapshots/{id}/files/{file_id}/functions?offset=0&limit=20
+- GET /snapshots/{id}/files/{file_id}/neighbors?direction=both&offset=0&limit=20
+
+Function results include the stored name, kind, 1-based source ranges, an index
+within the file inventory, and exact-commit URLs. This is the analyzer's top-level
+function inventory; class methods, nested functions, and runtime calls are not
+fully indexed. Use the source endpoint to inspect the corresponding code.
+
+Neighbors uses stored import declarations. direction is incoming, outgoing, or
+both. Resolved records identify source and target files and cite the import line.
+Unresolved outgoing imports retain their specifier, with resolved=false and null
+target fields. This can include external packages and unsupported resolution;
+it does not prove the import is broken. No target node is invented. Incoming
+navigation includes only resolved targets within the selected snapshot.
+
+Both endpoints return total, offset, limit and items; limit is 1–100. Requests
+for unknown/cross-snapshot files return 404 and non-ready snapshots return 409.
+Reverse lookup scans import metadata within the bounded snapshot, not full
+source content. It is not a database-indexed global reference search. These
+relationships establish imports, not function calls, execution order, or proof
+that a proposed change will affect every connected file. No Gemini request is
+made by navigation. No new migrations or reindexing are required.
