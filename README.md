@@ -18,8 +18,9 @@ repositories, with source evidence and focused code maps.
 - Explicit, resumable Gemini embeddings in PostgreSQL/pgvector.
 - Semantic and hybrid chunk retrieval with embedding-coverage reporting.
 - Cited function inventories and import-based file navigation.
+- Bounded Gemini investigations with read-only tools, source evidence, and a tool trace.
 
-The investigation agent and frontend are not implemented yet.
+The frontend and visual code maps are not implemented yet.
 
 ## Layout
 
@@ -43,7 +44,7 @@ study/ and docs/ are ignored by Git, as are local environment files.
 
 ## Setup
 
-Requirements: Python 3.10+, Node.js 22+, npm, and Docker with Compose for local
+Requirements: Python 3.11+, Node.js 22+, npm, and Docker with Compose for local
 PostgreSQL. Run from the repository root:
 
 ```bash
@@ -77,7 +78,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0004 (head), no schema differences, three example files,
-three functions, two import edges, and seventy-seven passing tests. Database tests use
+three functions, two import edges, and eighty-seven passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -252,7 +253,7 @@ through this endpoint. Search snippets are capped at 400 characters.
 Unknown snapshots/files return 404, and non-ready snapshots return 409. File IDs
 are scoped to their snapshot. This initial keyword implementation scans matching
 source text in SQL and is intended for bounded small repositories, not large
-multi-repository search. Embeddings and hybrid ranking are still planned.
+multi-repository search. POST search provides the separate hybrid retrieval path.
 
 ## Code chunks
 
@@ -398,3 +399,58 @@ source content. It is not a database-indexed global reference search. These
 relationships establish imports, not function calls, execution order, or proof
 that a proposed change will affect every connected file. No Gemini request is
 made by navigation. No new migrations or reindexing are required.
+
+## Read-only investigations
+
+Install the updated requirements (Python 3.11+, tested on 3.12) and restart the
+API. Set CODETRAIL_GEMINI_API_KEY in backend/.env. CODETRAIL_AGENT_MODEL defaults
+to gemini-4-hydrogen and can be changed to a Google model supporting function
+calling and structured output. The generation model is separate from the fixed
+embedding profile; changing it does not require regenerating embeddings.
+
+POST /snapshots/{id}/investigations accepts:
+
+```json
+{"question": "Find a function that validates input and explain its behavior.", "use_semantic": false}
+```
+
+The snapshot must be ready. Gemini chooses among search_code (literal keyword or
+hybrid retrieval), read_source (bounded source windows), and inspect_file
+(functions/import neighbors). It receives each tool result and chooses the next
+step until it returns structured findings, proposed changes, and uncertainties.
+Proposed changes are text only; this agent does not modify or execute code.
+Repository source and tool results are sent to Gemini during the investigation.
+
+Each finding/change must cite evidence IDs issued by read_source. The response
+includes those source windows, immutable commit URLs, and tool names/arguments,
+success flags, durations and result sizes. Invented evidence IDs trigger a retry.
+This validates citation provenance, not whether each claim follows logically from
+the cited code. Inspect findings manually; imports do not prove runtime effects.
+
+use_semantic=false skips query embeddings but still uses Gemini for generation.
+When true, hybrid search is available only if the snapshot has stored embeddings,
+with at most two attempts per investigation. Coverage counts are returned even
+when partial. A tool failure is reported to the model as an error; its trace shows
+ok=false. The model may then use another tool or report insufficient evidence.
+
+Execution limits: six model requests, ten tool calls, 24,000 input tokens and
+6,000 output tokens across model requests, with max_tokens=2,200 per response.
+There is a 90-second agent-run timeout and a 25-second model-request timeout;
+embedding HTTP calls use a 20-second timeout. Token limits are checked around
+requests, so they are not hard provider billing caps. Network/thread cleanup can
+extend elapsed time beyond the agent timeout. Budget/timeout stops return 200
+with status=limit_reached, empty findings, collected evidence and an uncertainty.
+Other normal statuses are answered and insufficient_evidence.
+
+This first version runs synchronously within the API request and does not persist
+reports or offer polling. Unknown snapshots return 404, non-ready snapshots 409,
+and invalid questions 422. Missing keys, model-access/quota errors and exhausted
+output-validation retries return 503 with a short explanation. Model access and
+charges depend on the configured Gemini project. This local API has no auth or
+per-user concurrency control; do not expose it as a public paid-agent endpoint.
+
+Tests run the actual PydanticAI loop with a scripted FunctionModel, SQLite and
+mocked hybrid retrieval. They cover source reads, tool traces, citation retry,
+snapshot isolation, API threading and execution budgets. They do not establish
+live Gemini quality, cost or access. Verify a real question against known source
+before treating the investigation feature as ready for a demo.
