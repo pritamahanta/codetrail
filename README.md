@@ -13,6 +13,7 @@ repositories, with source evidence and focused code maps.
 - Bounded snapshot ZIP downloading with selective TypeScript extraction (CLI).
 - Structural indexing into PostgreSQL and a paginated file metadata endpoint.
 - API-triggered download/index jobs through Celery and Redis.
+- Snapshot-scoped keyword search and bounded source windows with commit citations.
 
 Retrieval, the investigation agent, and
 the frontend are not implemented yet.
@@ -73,7 +74,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0002 (head), no schema differences, three example files,
-three functions, two import edges, and forty-two passing tests. Database tests use
+three functions, two import edges, and forty-nine passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -221,3 +222,31 @@ transaction between PostgreSQL and Redis. After ambiguous publish/network
 failures, resubmission is safe for completed snapshots. Persisted Redis AOF data
 and PostgreSQL remain separate systems. Tests mock Redis and downloads; verify
 live queue delivery locally before relying on it.
+
+## Keyword search and source reading
+
+Both endpoints require a ready snapshot and read the saved database index; they
+do not download code or call an LLM.
+
+- GET /snapshots/{id}/search?q=applyForJob&limit=10
+- GET /snapshots/{id}/files/{file_id}/source?start_line=1&limit=80
+
+Search is a case-insensitive literal substring match over paths and source
+content. It does not perform regex, token-based full-text search, or semantic
+retrieval. Percent/underscore characters are treated literally. Path matches get
+a simple ranking bonus; ties sort by path. Query length is 1–120 characters,
+result limit 1–20, and has_more indicates additional matching files. Each hit
+includes file_id, path, a source line, a short excerpt, and an exact-commit URL.
+For a path-only match, the excerpt starts at the file's first line.
+
+Pass file_id from a search result or the files-list endpoint to read source.
+Line numbers are 1-based; the requested limit is 1–200 lines (default 80).
+Responses include actual start/end lines, total_lines, content, commit SHA, and
+a source URL. Out-of-range starts return 422. Windows over 20,000 characters
+return 413; request fewer lines. Very long individual lines may remain unreadable
+through this endpoint. Search snippets are capped at 400 characters.
+
+Unknown snapshots/files return 404, and non-ready snapshots return 409. File IDs
+are scoped to their snapshot. This initial keyword implementation scans matching
+source text in SQL and is intended for bounded small repositories, not large
+multi-repository search. Embeddings and hybrid ranking are still planned.
