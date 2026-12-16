@@ -1,12 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Repository, Snapshot
+from app.db.models import Repository, Snapshot, SourceFile
 from app.db.session import get_db
 from app.schemas.snapshots import SnapshotResponse
+from app.schemas.analysis import FilePage, FileResponse
 from app.services.github import GitHubClient, GitHubError, get_github
 from app.services.snapshots import save_snapshot
 
@@ -39,3 +41,16 @@ def get_snapshot(snapshot_id: UUID, db: Database) -> Snapshot:
     if snapshot is None:
         raise HTTPException(404, "Snapshot not found")
     return snapshot
+
+
+@router.get('/snapshots/{snapshot_id}/files', response_model=FilePage)
+def get_files(snapshot_id: UUID, db: Database, offset: int = Query(0, ge=0),
+              limit: int = Query(50, ge=1, le=100)) -> FilePage:
+    snapshot = db.get(Snapshot, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(404, 'Snapshot not found')
+    if snapshot.status != 'ready':
+        raise HTTPException(409, 'Snapshot structural index is not ready')
+    rows = db.scalars(select(SourceFile).where(SourceFile.snapshot_id == snapshot_id)
+                      .order_by(SourceFile.path).offset(offset).limit(limit)).all()
+    return FilePage(items=[FileResponse.model_validate(row) for row in rows], offset=offset, limit=limit)
