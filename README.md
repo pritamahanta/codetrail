@@ -83,7 +83,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0005 (head), no schema differences, three example files,
-three functions, two import edges, and 103 passing tests. Database tests use
+three functions, two import edges, and 104 passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 

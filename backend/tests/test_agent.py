@@ -8,11 +8,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
+from pydantic_ai.exceptions import (ModelAPIError, ModelConnectionError, ModelEmptyResponseError,
+                                    ModelHTTPError, ModelInvalidResponseError, ModelTimeoutError)
 from sqlalchemy.orm import Session
 
 from app.agent.context import InvestigationContext
-from app.agent.runner import InvestigationFailure, investigate
+from app.agent.runner import InvestigationFailure, investigate, model_failure_detail
 from app.agent.schemas import InvestigationRequest
 from app.config import Settings
 from app.db.models import Base, Repository, Snapshot, SourceFile
@@ -183,6 +184,18 @@ class AgentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'two-call budget'):
                 context.search('validation', 'hybrid')
         self.assertEqual(retrieve.call_count, 2)
+
+    def test_non_http_failures_expose_category_without_raw_error_data(self):
+        for error_class in (ModelTimeoutError, ModelConnectionError, ModelEmptyResponseError, ModelInvalidResponseError):
+            with self.subTest(category=error_class.__name__):
+                arguments = {'phase': 'read'} if error_class is ModelTimeoutError else {}
+                error = error_class('test', 'private-key-or-provider-message', **arguments)
+                detail = model_failure_detail(error)
+                self.assertIn('no HTTP status', detail)
+                self.assertIn('category=' + error_class.__name__, detail)
+                self.assertNotIn('private-key-or-provider-message', detail)
+                if error_class is ModelTimeoutError:
+                    self.assertIn('phase=read', detail)
 
     def test_api_loop_and_snapshot_validation(self):
         model, _ = self.scripted_model()

@@ -5,7 +5,9 @@ from uuid import UUID
 
 from pydantic import Field
 from pydantic_ai import Agent, ModelRetry, RunContext
-from pydantic_ai.exceptions import AgentRunError, ModelAPIError, RunTimedOut, UsageLimitExceeded
+from pydantic_ai.exceptions import (AgentRunError, ModelAPIError, ModelConnectionError,
+                                    ModelEmptyResponseError, ModelInvalidResponseError,
+                                    ModelTimeoutError, RunTimedOut, UsageLimitExceeded)
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.usage import RunUsage, UsageLimits
@@ -46,6 +48,10 @@ def model_failure_detail(exc: ModelAPIError) -> str:
         503: 'Provider temporarily unavailable after bounded retries; retry later',
     }
     label = f'HTTP {status}' if type(status) is int else 'no HTTP status'
+    label += f'; category={type(exc).__name__}'
+    phase = getattr(exc, 'phase', None)
+    if phase in ('connect', 'read', 'write', 'pool'):
+        label += f'; phase={phase}'
     # Google ErrorInfo reasons distinguish an invalid key from other HTTP 400s.
     reasons = set()
     body = exc.body
@@ -60,6 +66,13 @@ def model_failure_detail(exc: ModelAPIError) -> str:
                     reasons.add(reason)
     suffix = f' ({", ".join(sorted(reasons))})' if reasons else ''
     hint = hints.get(status, 'Provider/network failure; check connectivity and provider availability')
+    if status is None:
+        if isinstance(exc, ModelTimeoutError):
+            hint = 'Model request timed out; check transport phase and provider latency before changing settings'
+        elif isinstance(exc, ModelConnectionError):
+            hint = 'Connection failed; check DNS, TLS, proxy settings and network access to Google APIs'
+        elif isinstance(exc, (ModelEmptyResponseError, ModelInvalidResponseError)):
+            hint = 'Provider returned an empty or invalid model response; this is not evidence of a connection failure'
     return f'Gemini model request failed [{label}]{suffix}. {hint}'
 
 
