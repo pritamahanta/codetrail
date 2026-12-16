@@ -8,8 +8,9 @@ repositories, with source evidence and focused code maps.
 - Local TypeScript analysis: top-level functions, source locations, import edges.
 - FastAPI health endpoint and validated environment configuration.
 - PostgreSQL models and migrations for repositories and commit snapshots.
+- Repository registration and lookup API with normalized GitHub URLs.
 
-GitHub ingestion, repository endpoints, retrieval, the investigation agent, and
+GitHub ingestion, retrieval, the investigation agent, and
 the frontend are not implemented yet.
 
 ## Layout
@@ -68,7 +69,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0001 (head), no schema differences, three example files,
-three functions, two import edges, and ten passing tests. Database tests use
+three functions, two import edges, and fifteen passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -78,6 +79,23 @@ connection and schema separately.
 The health endpoint returns {"status":"ok"} and checks HTTP liveness only.
 Application startup does not create tables; use Alembic for schema changes.
 Compose database data persists in a named volume across container restarts.
+
+## Repository API
+
+POST /repositories with a JSON body:
+
+```json
+{"url": "https://github.com/pritamahanta/codetrail"}
+```
+
+The response contains id, owner, name, and created_at. New records return 201;
+repeat submissions return the same record with 200. GET /repositories/{id}
+retrieves the record. Invalid inputs return 422; unknown IDs return 404.
+
+Registration normalizes case, an optional .git suffix, and a trailing slash.
+Only HTTPS github.com owner/repository URLs are accepted. Registration does not
+verify existence, visibility, access permissions, or start indexing. The API has
+no user authentication yet; use this version in your local development environment.
 
 ## Analysis limits
 
