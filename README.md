@@ -14,10 +14,11 @@ repositories, with source evidence and focused code maps.
 - Structural indexing into PostgreSQL and a paginated file metadata endpoint.
 - API-triggered download/index jobs through Celery and Redis.
 - Snapshot-scoped keyword search and bounded source windows with commit citations.
-- Persisted, function-aware code chunks for the upcoming embedding step.
+- Persisted, function-aware code chunks for retrieval.
+- Explicit, resumable Gemini embeddings in PostgreSQL/pgvector.
+- Semantic and hybrid chunk retrieval with embedding-coverage reporting.
 
-Retrieval, the investigation agent, and
-the frontend are not implemented yet.
+The investigation agent and frontend are not implemented yet.
 
 ## Layout
 
@@ -74,8 +75,8 @@ python -m unittest discover -s tests -v
 python -m uvicorn app.main:app --reload
 ```
 
-Expected: migration 0003 (head), no schema differences, three example files,
-three functions, two import edges, and fifty-four passing tests. Database tests use
+Expected: migration 0004 (head), no schema differences, three example files,
+three functions, two import edges, and seventy-one passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -276,6 +277,96 @@ source remains stored. These are character limits, not model token limits.
 Stable chunk IDs depend on file ID, source range, version, and content. Repeating
 a backfill replaces only that snapshot's chunks transactionally with stable IDs
 for unchanged chunks. Chunking does not call Gemini or create embeddings yet.
-Backfill may replace chunk rows; do not use it concurrently with future embedding
-jobs until their lifecycle handling is implemented. Restart API/worker after
+Backfill preserves unchanged chunk rows and their embeddings. Changed or removed
+chunks invalidate dependent embeddings through foreign-key cascading. Do not run
+chunk rebuilding concurrently with embedding generation. Restart API/worker after
 installing this patch so they load the new indexing code.
+
+## Gemini embedding generation
+
+The fixed profile uses gemini-embedding-2, 768 dimensions, and v1 code-retrieval
+formatting. One request embeds one chunk; query embeddings use the matching code
+retrieval prefix. Keys are sent in a header, not a URL. Oversized provider input
+is rejected with autoTruncate=false. Returned vectors must be finite, nonzero,
+and exactly 768-dimensional; the client normalizes them before persistence.
+
+Migration 0004 enables vector and adds chunk_embeddings. The local database image
+now includes pgvector while retaining PostgreSQL major version 17 and the existing
+named volume. The Redis named-volume indentation is also corrected. Before
+recreating the database container, stop API/worker and back up the running DB:
+
+```bash
+docker compose config --quiet
+mkdir -p .data/backups
+docker compose exec -T db pg_dump -U codetrail -d codetrail -Fc > .data/backups/before-pgvector.dump
+docker compose pull db
+docker compose up -d --wait db redis
+```
+
+The backup command requires the existing database container to be running. Check
+that it succeeds before continuing. This setup reuses the named data volume; it
+does not require deleting data. For external PostgreSQL, install/enable pgvector
+on that server instead of using the local image steps.
+
+From backend/, activate .venv, install requirements-dev.txt, run Alembic upgrade
+head, and add CODETRAIL_GEMINI_API_KEY to backend/.env. Then:
+
+```bash
+python -m app.analysis.embed SNAPSHOT_UUID --limit 1
+```
+
+The command sends selected source chunks to Gemini. It stores each successful
+embedding immediately, skips existing rows for this profile, and reports progress.
+After a one-chunk live check, repeat with --limit 10 (default) or up to 100 per run.
+Provider charges/quotas depend on the key/project; no free access is assumed.
+If a request fails, previously committed embeddings remain saved. Retry after
+fixing access or quota issues. Run one generator per snapshot to avoid duplicate
+provider calls; database uniqueness alone does not prevent duplicated API costs.
+
+GET /snapshots/{id}/embeddings reports total/embedded/pending chunk counts without
+returning vector arrays. Snapshot ready status still means structural indexing;
+it does not mean all embeddings exist. API/worker jobs do not automatically make
+embedding calls in this version. Semantic and hybrid search are available through POST /snapshots/{id}/search.
+
+Tests use mocked Gemini and JSON-backed SQLite columns. They validate migration
+shape and vector serialization logic, not PostgreSQL vector execution or live
+provider compatibility. Run alembic check and the one-chunk command against your
+actual PostgreSQL/Gemini setup before relying on the integration.
+
+## Semantic and hybrid search
+
+POST /snapshots/{id}/search accepts:
+
+```json
+{"query": "Where is the application deadline checked?", "mode": "hybrid", "limit": 5}
+```
+
+A ready snapshot is required. mode is semantic or hybrid (default); limit is 1–10.
+Queries are normalized whitespace strings of 1–1,000 characters. This endpoint
+returns code candidates and citations, not a generated answer or change plan.
+
+Semantic retrieval makes one Gemini query-embedding call, then uses PostgreSQL
+pgvector cosine distance over vectors matching the snapshot and embedding
+profile. It uses exact search initially, without an approximate vector index.
+Hybrid retrieval combines up to 30 semantic and 30 keyword chunk candidates.
+Keyword extraction uses at most ten distinct ASCII identifier-like terms, a
+small stopword list, and simple path/name/content weights. It is not BM25 or
+language-aware parsing. Reciprocal rank fusion uses 1/(60 + rank), deduplicates
+chunk IDs, and returns at most the requested limit. rank_score is a ranking
+value, not a confidence probability. cosine_distance is null for keyword-only
+hits. Adjacent overlapping chunks can both appear.
+
+Responses show total_chunks, embedded_chunks, semantic_used, warnings, and items
+with source code, line ranges, matched_by, and commit-specific URLs. Partial
+embedding coverage is reported explicitly. Hybrid mode with zero embeddings
+returns keyword results without a Gemini call; semantic-only mode returns 409.
+If vectors exist but Gemini access fails, return 503 rather than silently
+switching to keywords. Missing snapshots return 404, non-ready snapshots 409,
+and invalid inputs 422. POST search can use provider quota; GET search remains
+the local literal keyword endpoint.
+
+Tests validate PostgreSQL SQL compilation, rank fusion, real SQLite keyword
+queries, and endpoint behavior with mocked Gemini/vector execution. They do not
+execute the cosine operator in SQLite. Verify the live endpoint against your
+PostgreSQL database, and judge result relevance using known questions before
+claiming retrieval accuracy. No new migration or dependency is needed here.

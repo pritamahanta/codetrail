@@ -1,6 +1,8 @@
 from uuid import UUID
 
-from pydantic import BaseModel
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class SearchHit(BaseModel):
@@ -51,3 +53,35 @@ class ChunkPage(BaseModel):
     offset: int
     limit: int
     has_more: bool
+
+
+class ChunkSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    mode: Literal['semantic', 'hybrid'] = 'hybrid'
+    limit: int = Field(default=5, ge=1, le=10)
+
+    @field_validator('query')
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        value = ' '.join(value.split())
+        if not value:
+            raise ValueError('Query must not be blank')
+        return value
+
+
+class RankedChunk(ChunkResponse):
+    rank_score: float
+    matched_by: list[Literal['semantic', 'keyword']]
+    cosine_distance: float | None
+
+
+class ChunkSearchResponse(BaseModel):
+    snapshot_id: UUID
+    commit_sha: str
+    query: str
+    mode: Literal['semantic', 'hybrid']
+    semantic_used: bool
+    total_chunks: int
+    embedded_chunks: int
+    warnings: list[str]
+    items: list[RankedChunk]

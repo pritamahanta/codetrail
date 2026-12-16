@@ -1,7 +1,9 @@
 from typing import Annotated
+from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,9 +13,22 @@ from app.schemas.retrieval import SearchResponse, SourceResponse, ChunkPage, Chu
 from app.services.retrieval import SourceTooLarge, read_source, search_code, source_url
 from app.services.embedding_store import embedding_counts
 from app.services.embeddings import MODEL, DIMENSIONS, PROFILE
+from app.services.embeddings import EmbeddingError, GeminiEmbeddings
+from app.services.hybrid import NoEmbeddingsError, retrieve_chunks
+from app.schemas.retrieval import ChunkSearchRequest, ChunkSearchResponse
 
 router = APIRouter(prefix='/snapshots/{snapshot_id}', tags=['retrieval'])
 Database = Annotated[Session, Depends(get_db)]
+
+
+def get_query_embedder(request: Request) -> Callable[[str], list[float]]:
+    def embed(text: str) -> list[float]:
+        with httpx.Client(timeout=30) as client:
+            return GeminiEmbeddings(request.app.state.settings.gemini_api_key.get_secret_value(), client).query(text)
+    return embed
+
+
+QueryEmbedder = Annotated[Callable[[str], list[float]], Depends(get_query_embedder)]
 
 
 def ready_snapshot(db: Session, snapshot_id: UUID) -> tuple[Snapshot, Repository]:
@@ -74,3 +89,16 @@ def embeddings(snapshot_id: UUID, db: Database) -> dict:
     return {'snapshot_id': snapshot_id, 'model': MODEL, 'dimensions': DIMENSIONS,
             'profile': PROFILE, 'total_chunks': total, 'embedded_chunks': embedded,
             'pending_chunks': total - embedded}
+
+
+@router.post('/search', response_model=ChunkSearchResponse)
+def ranked_search(snapshot_id: UUID, payload: ChunkSearchRequest, db: Database,
+                  embed_query: QueryEmbedder) -> ChunkSearchResponse:
+    """Retrieve code chunks. Makes one Gemini query-embedding call when vectors exist."""
+    snapshot, repo = ready_snapshot(db, snapshot_id)
+    try:
+        return retrieve_chunks(db, repo, snapshot, payload, embed_query)
+    except NoEmbeddingsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except EmbeddingError as exc:
+        raise HTTPException(503, str(exc)) from exc
