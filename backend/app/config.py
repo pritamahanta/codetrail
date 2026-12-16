@@ -21,3 +21,4 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://codetrail:codetrail@localhost:5434/codetrail"
     )
+    redis_url: SecretStr = SecretStr("redis://localhost:6380/0")

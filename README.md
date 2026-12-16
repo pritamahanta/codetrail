@@ -11,8 +11,10 @@ repositories, with source evidence and focused code maps.
 - Repository registration and lookup API with normalized GitHub URLs.
 - Public GitHub default-branch resolution and commit snapshot records.
 - Bounded snapshot ZIP downloading with selective TypeScript extraction (CLI).
+- Structural indexing into PostgreSQL and a paginated file metadata endpoint.
+- API-triggered download/index jobs through Celery and Redis.
 
-Background indexing, retrieval, the investigation agent, and
+Retrieval, the investigation agent, and
 the frontend are not implemented yet.
 
 ## Layout
@@ -70,8 +72,8 @@ python -m unittest discover -s tests -v
 python -m uvicorn app.main:app --reload
 ```
 
-Expected: migration 0001 (head), no schema differences, three example files,
-three functions, two import edges, and twenty-eight passing tests. Database tests use
+Expected: migration 0002 (head), no schema differences, three example files,
+three functions, two import edges, and forty-two passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -115,7 +117,7 @@ current default branch to a commit SHA, and persists a snapshot. A new commit
 returns 201; an existing repository/commit pair returns the same snapshot with
 200. GET /snapshots/{id} retrieves its state.
 
-Snapshots remain pending in this version: creating one does not download code
+Creating a snapshot leaves it pending: this request does not download code
 or enqueue indexing. A later request after the branch advances creates another
 snapshot without changing the earlier record. Branch selection is not configurable
 yet. Renamed/transferred repositories are not automatically followed; register
@@ -150,8 +152,7 @@ python analyze.py ../.data/snapshots/SNAPSHOT_UUID/source
 Only UTF-8 .ts files are retained, excluding .d.ts and common dependency/build
 folders. TSX and other languages are not supported in this increment. No code is
 executed and no dependencies are installed from the downloaded repository.
-Snapshot status remains pending; this command does not run indexing or create
-an index. Repeating a completed download reports its existing path without
+Downloading alone leaves the snapshot pending; this command does not run indexing. Repeating a completed download reports its existing path without
 replacing it.
 
 Limits: 10 MiB downloaded ZIP, 50 MiB declared total expanded archive content,
@@ -159,3 +160,64 @@ Limits: 10 MiB downloaded ZIP, 50 MiB declared total expanded archive content,
 unsupported ZIPs, and repositories with no supported files are rejected. Work
 is published only after extraction completes; failures discard temporary files.
 Tests use synthetic ZIPs and mocked downloads; verify real downloading locally.
+
+## Persist the structural index
+
+After downloading, run from backend/:
+
+```bash
+python -m alembic upgrade head
+python -m app.analysis.index SNAPSHOT_UUID
+```
+
+Migration 0002 adds source_files. Each row stores source content plus function
+and import metadata for a snapshot/path. The indexer checks manifest identity,
+file-set consistency, and source ranges before saving all rows transactionally.
+It moves a pending/failed snapshot through indexing to ready, or records failed
+if source analysis fails. A ready snapshot is reused; this CLI does not force
+rebuild it. Ready currently means structural indexing, not semantic retrieval.
+
+GET /snapshots/{id}/files?offset=0&limit=50 returns paginated paths and function/
+import metadata, without full source content. Unknown IDs return 404; snapshots
+that are not ready return 409. Limit must be between 1 and 100.
+
+The CLI requires the download folder and Node dependencies. If interrupted hard
+while indexing, a snapshot may remain indexing; worker resubmission can recover
+it after the former worker lock expires. Functions/imports are
+stored as per-file JSON initially; richer symbol navigation can be added later.
+
+## Background download and indexing
+
+From the repository root, start the infrastructure:
+
+```bash
+docker compose up -d --wait db redis
+```
+
+Install updated requirements in backend/. Run the API in one terminal and this
+worker in another, both from backend/ with .venv activated:
+
+```bash
+python -m celery -A app.workers.celery_app:celery_app worker --loglevel=info --pool=prefork --concurrency=1
+```
+
+API and worker must use the same checkout, backend/.env, database, and root
+.data directory. The default broker is redis://localhost:6380/0; override it with
+CODETRAIL_REDIS_URL when needed. This local setup targets Linux prefork workers.
+Do not run CLI processing concurrently with worker jobs for the same snapshot.
+
+POST /snapshots/{id}/index queues downloading and structural indexing, returning
+202 with a task_id. Already-ready snapshots return 200 without queuing work.
+An unavailable broker returns 503; the API does not mark the snapshot ready.
+Poll GET /snapshots/{id}, then read /files when ready. Pending includes the queue
+and download phases; indexing starts during analysis. No separate Celery result
+backend is used, and task_id is not a snapshot ID.
+
+Normal processing failures set failed; fix the cause and resubmit. Duplicate
+worker messages use a per-snapshot Redis lock. A 300-second lock lease outlasts
+the 180-second hard worker limit; busy jobs retry after ten seconds. Worker-loss
+redelivery is configured, but this is not exactly-once execution or an atomic
+transaction between PostgreSQL and Redis. After ambiguous publish/network
+failures, resubmission is safe for completed snapshots. Persisted Redis AOF data
+and PostgreSQL remain separate systems. Tests mock Redis and downloads; verify
+live queue delivery locally before relying on it.
