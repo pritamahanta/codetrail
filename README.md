@@ -9,6 +9,7 @@ repositories, with source evidence and focused code maps.
 - FastAPI health endpoint and validated environment configuration.
 - PostgreSQL models and migrations for repositories and commit snapshots.
 - Repository registration and lookup API with normalized GitHub URLs.
+- Public GitHub default-branch resolution and commit snapshot records.
 
 GitHub ingestion, retrieval, the investigation agent, and
 the frontend are not implemented yet.
@@ -69,7 +70,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0001 (head), no schema differences, three example files,
-three functions, two import edges, and fifteen passing tests. Database tests use
+three functions, two import edges, and twenty-one passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -94,7 +95,8 @@ retrieves the record. Invalid inputs return 422; unknown IDs return 404.
 
 Registration normalizes case, an optional .git suffix, and a trailing slash.
 Only HTTPS github.com owner/repository URLs are accepted. Registration does not
-verify existence, visibility, access permissions, or start indexing. The API has
+verify existence, visibility, access permissions, or start indexing. Snapshot
+creation performs the separate public-GitHub verification described below. The API has
 no user authentication yet; use this version in your local development environment.
 
 ## Analysis limits
@@ -104,3 +106,24 @@ declaration files, top-level functions/function-valued variables, and resolvable
 imports. It skips symlinks and common dependency/build directories. It does not
 load the target tsconfig or guarantee full module resolution. Import edges do
 not establish runtime execution order.
+
+## Snapshot API
+
+POST /repositories/{id}/snapshots (no body) checks GitHub metadata, resolves the
+current default branch to a commit SHA, and persists a snapshot. A new commit
+returns 201; an existing repository/commit pair returns the same snapshot with
+200. GET /snapshots/{id} retrieves its state.
+
+Snapshots remain pending in this version: creating one does not download code
+or enqueue indexing. A later request after the branch advances creates another
+snapshot without changing the earlier record. Branch selection is not configurable
+yet. Renamed/transferred repositories are not automatically followed; register
+the current URL if GitHub redirects the old one.
+
+GitHub calls are unauthenticated and subject to GitHub's public API limits.
+Missing/unavailable repositories and empty repositories return 422; upstream
+access/rate-limit responses return 503; timeouts return 504; unexpected upstream
+responses return 502. Unknown local repository/snapshot IDs return 404.
+
+Tests mock the GitHub API and use local SQLite; verify live GitHub access using
+the snapshot endpoint in /docs with your PostgreSQL database running.

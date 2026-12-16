@@ -6,6 +6,7 @@ from app.config import Settings
 from app.db.session import build_engine
 from app.routes.health import router as health_router
 from app.routes.repositories import router as repositories_router
+from app.routes.snapshots import router as snapshots_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health_router)
     app.include_router(repositories_router)
+    app.include_router(snapshots_router)
     return app
 
 
