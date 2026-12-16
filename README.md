@@ -22,8 +22,9 @@ repositories, with source evidence and focused code maps.
 - Saved investigation reports and paginated per-snapshot history.
 - React workspace for snapshot setup, indexing status, and saved report browsing.
 - Frontend question submission with saved-report selection and provider-error display.
+- Focused import maps derived from investigation evidence and stored file metadata.
 
-Visual code maps are not implemented yet.
+Live generation quality and deployment still need end-to-end verification.
 
 ## Layout
 
@@ -540,7 +541,7 @@ The form does not generate missing embeddings or apply suggested code changes.
 The static build and DOM interaction checks use a mock API, not paid generation.
 They verify submission, duplicate prevention, report/history updates, provider
 error display and snapshot locking. Live Gemini quality and visual browser checks
-remain separate checks. No map interface is included yet.
+remain separate checks.
 
 To verify the static build:
 
@@ -553,3 +554,41 @@ Preview runs on http://127.0.0.1:4173 with the same local API proxy. dist/ and
 node_modules/ stay ignored. Production hosting will require a separate /api
 reverse proxy or deployment configuration; Vite's local servers are not the
 production deployment. This remains a local application without authentication.
+
+## Focused code maps
+
+Opening a saved report builds a small file map using its evidence file IDs and the
+existing snapshot-scoped neighbors endpoint. The left column contains files read
+as source evidence; the right column contains import context. A context file that
+was also read as evidence is placed in the evidence column. These are files, not
+function/symbol nodes. Some collected evidence may not be cited by a final claim.
+
+Arrows mean source file imports target file. Repeated declarations between the
+same file pair share one arrow; selecting either file lists the exact import-line
+links. Evidence files link back to their stored source windows. Click a file or
+focus it and use Enter/Space to select it. Selecting a file highlights its shown
+relationships. Imports do not establish function calls, runtime order, change
+impact, or support for a model claim.
+
+The map queries at most the first six distinct evidence files, requesting up to
+20 incoming/outgoing import records for each. It retains at most 12 nodes and
+18 unique directed file-pair arrows. It does not recursively expand context files.
+Long labels are shortened in the drawing; the selected-file panel and node title
+retain full paths. The diagram scrolls horizontally on narrow displays.
+
+Unresolved imports never produce invented target nodes and are counted separately
+within loaded pages. Truncated pages, graph limits and failed file lookups produce
+visible warnings. Absence of an arrow is not proof of no relationship. A report
+with no evidence gets an empty-map explanation. A failed lookup still leaves the
+known evidence files visible. Response snapshot, commit and file identities must
+match the report before import metadata is used.
+
+This uses database-only GET requests, with no Gemini calls, new dependency,
+migration or reindexing. The graph is rebuilt from indexed metadata when a report
+is opened; it is not a separately persisted graph artifact. It is a bounded view,
+not a full-repository graph, call graph or guaranteed change-impact analysis.
+
+From frontend/, run node --test tests/codeMap.test.js and npm run build. Graph
+tests cover evidence grouping, arrow direction, repeated import sites, unresolved
+targets, self imports, capacity limits, and incomplete lookup warnings. Visual
+layout and real repository relevance still need local browser verification.

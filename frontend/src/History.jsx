@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
+import CodeMap from './CodeMap.jsx';
 
 const statusText = (value) => value.replaceAll('_', ' ');
 const dateText = (value) => new Date(value).toLocaleString();
@@ -32,6 +33,7 @@ function Report({ id }) {
           }}>[{id}]</a> : <span key={id}>[{id}: unavailable]</span>;
         })}</span></li>)}</ul></section>)}
     {report.uncertainties.length > 0 && <section><h4>Uncertainties</h4><ul>{report.uncertainties.map((text, i) => <li key={i}>{text}</li>)}</ul></section>}
+    <CodeMap snapshotId={report.snapshot_id} commitSha={report.commit_sha} evidence={report.evidence} />
     <h4>Source evidence</h4>
     {report.evidence.length === 0 && <p className="muted">No source evidence was collected.</p>}
     {report.evidence.map((item) => <details key={item.evidence_id} id={`evidence-${item.evidence_id}`}>

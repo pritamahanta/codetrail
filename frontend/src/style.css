@@ -16,6 +16,24 @@ textarea { resize: vertical; min-height: 90px; }
 .checkbox { display: flex; gap: 9px; align-items: center; font-weight: 400; }
 .checkbox input { width: auto; }
 .ask .error p { margin-top: 8px; }
+.code-map { border: 1px solid #e0e5ed; border-radius: 8px; padding: 16px; margin-top: 24px; }
+.code-map h4 { margin-top: 0; }
+.map-scroll { overflow-x: auto; margin: 14px 0; }
+.map-scroll svg { display: block; width: 100%; min-width: 660px; }
+.map-heading { font-size: 12px; fill: #657185; }
+.map-edge { fill: none; stroke: #aebbd0; stroke-width: 1.4; opacity: .5; }
+.map-edge.active { stroke: #597aa7; stroke-width: 2; opacity: 1; }
+.map-node { cursor: pointer; outline: none; }
+.map-node rect { fill: #f5f7fa; stroke: #cdd6e4; }
+.map-node.evidence rect { fill: #edf3ff; stroke: #b1c8ef; }
+.map-node.selected rect, .map-node:focus-visible rect { stroke: #285fc6; stroke-width: 2.5; }
+.map-node text { font: 12px ui-monospace, monospace; fill: #273346; pointer-events: none; }
+.map-node text.map-caption { font: 10px ui-sans-serif, system-ui, sans-serif; fill: #657185; }
+.map-selection { padding: 12px; border-radius: 6px; background: #f5f7fa; overflow-wrap: anywhere; }
+.map-selection p { margin: 8px 0; }
+.map-relations { padding-left: 18px; }
+.map-relations li > span { display: block; }
+.map-warnings { color: #875c21; font-size: 12px; padding-left: 18px; }
 label { font-size: 13px; font-weight: 600; }
 form { display: grid; gap: 10px; }
 :focus-visible { outline: 3px solid #90b2f3; outline-offset: 3px; }
