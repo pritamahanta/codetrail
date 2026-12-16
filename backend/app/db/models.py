@@ -73,3 +73,18 @@ class ChunkEmbedding(Base):
     )
     profile: Mapped[str] = mapped_column(String(100), primary_key=True)
     vector: Mapped[list] = mapped_column(Vector(768).with_variant(JSON, 'sqlite'))
+
+
+class InvestigationReport(Base):
+    __tablename__ = 'investigation_reports'
+    __table_args__ = (
+        CheckConstraint("status IN ('answered', 'insufficient_evidence', 'limit_reached')",
+                        name='ck_investigation_report_status'),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('snapshots.id', ondelete='CASCADE'), index=True)
+    question: Mapped[str] = mapped_column(String(2000))
+    status: Mapped[str] = mapped_column(String(30))
+    result: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

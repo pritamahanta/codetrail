@@ -19,6 +19,7 @@ repositories, with source evidence and focused code maps.
 - Semantic and hybrid chunk retrieval with embedding-coverage reporting.
 - Cited function inventories and import-based file navigation.
 - Bounded Gemini investigations with read-only tools, source evidence, and a tool trace.
+- Saved investigation reports and paginated per-snapshot history.
 
 The frontend and visual code maps are not implemented yet.
 
@@ -77,8 +78,8 @@ python -m unittest discover -s tests -v
 python -m uvicorn app.main:app --reload
 ```
 
-Expected: migration 0004 (head), no schema differences, three example files,
-three functions, two import edges, and eighty-seven passing tests. Database tests use
+Expected: migration 0005 (head), no schema differences, three example files,
+three functions, two import edges, and ninety-three passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -442,8 +443,8 @@ extend elapsed time beyond the agent timeout. Budget/timeout stops return 200
 with status=limit_reached, empty findings, collected evidence and an uncertainty.
 Other normal statuses are answered and insufficient_evidence.
 
-This first version runs synchronously within the API request and does not persist
-reports or offer polling. Unknown snapshots return 404, non-ready snapshots 409,
+This version runs synchronously within the API request, saves returned reports,
+and does not offer background polling. Unknown snapshots return 404, non-ready snapshots 409,
 and invalid questions 422. Missing keys, model-access/quota errors and exhausted
 output-validation retries return 503 with a short explanation. Model access and
 charges depend on the configured Gemini project. This local API has no auth or
@@ -454,3 +455,39 @@ mocked hybrid retrieval. They cover source reads, tool traces, citation retry,
 snapshot isolation, API threading and execution budgets. They do not establish
 live Gemini quality, cost or access. Verify a real question against known source
 before treating the investigation feature as ready for a demo.
+
+## Saved investigations
+
+Run python -m alembic upgrade head from backend/ before using this feature.
+Migration 0005 adds investigation_reports. It does not change source files,
+chunks, embeddings, or the generation model. No reindexing is needed.
+
+The POST investigation response keeps the existing result fields and adds id
+(the saved report UUID) and created_at (when the result was stored). Responses
+with status answered, insufficient_evidence, or limit_reached are saved together
+with the exact evidence windows, source URLs, tool trace, model and usage counts.
+Provider failures still return 503 without creating a report.
+
+- GET /investigations/{id} reopens the stored full response.
+- GET /snapshots/{id}/investigations?offset=0&limit=20 lists report summaries.
+
+Both GET endpoints read only the database and never call Gemini. History items
+contain id, question, status and created_at; the page includes snapshot_id,
+offset, limit and has_more. Ordering is newest stored timestamp first, with UUID
+as the tie-breaker. Limit is 1–50. Empty histories, including pending snapshots,
+return an empty page. Unknown report/snapshot IDs return 404 and invalid IDs or
+pagination parameters return 422. Report IDs are separate from snapshot/file IDs.
+
+The POST checks the report table before running Gemini. A missing migration or
+unavailable database returns 503. If storage fails after generation, the response
+explicitly says the investigation ran but could not be saved. There is no atomic
+transaction across Gemini and PostgreSQL: repeating a POST runs the model again
+and may spend quota again. There is no question cache or idempotency key yet.
+Reports are stored only on completion; there is no running-job history or automatic
+retry. A lost HTTP response can leave a saved report; check history before retrying.
+
+History tests cover persistence across app restart, all three returned statuses,
+snapshot scoping, pagination, failure handling and migration preflight, using
+SQLite and mocked agent results. The migration suite upgrades/downgrades the
+schema and compares model metadata. Live PostgreSQL migration and Gemini answer
+quality remain separate checks.
