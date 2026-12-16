@@ -10,8 +10,9 @@ repositories, with source evidence and focused code maps.
 - PostgreSQL models and migrations for repositories and commit snapshots.
 - Repository registration and lookup API with normalized GitHub URLs.
 - Public GitHub default-branch resolution and commit snapshot records.
+- Bounded snapshot ZIP downloading with selective TypeScript extraction (CLI).
 
-GitHub ingestion, retrieval, the investigation agent, and
+Background indexing, retrieval, the investigation agent, and
 the frontend are not implemented yet.
 
 ## Layout
@@ -70,7 +71,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0001 (head), no schema differences, three example files,
-three functions, two import edges, and twenty-one passing tests. Database tests use
+three functions, two import edges, and twenty-eight passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -127,3 +128,34 @@ responses return 502. Unknown local repository/snapshot IDs return 404.
 
 Tests mock the GitHub API and use local SQLite; verify live GitHub access using
 the snapshot endpoint in /docs with your PostgreSQL database running.
+
+## Download a snapshot for local analysis
+
+From backend/ with the virtual environment activated, pass an existing snapshot
+UUID returned by the API:
+
+```bash
+python -m app.analysis.download SNAPSHOT_UUID
+```
+
+The command reads the saved repository and commit from the database, downloads
+that exact commit, and prints the source directory. Files are stored under the
+Git-ignored root .data/snapshots/{id}/source, alongside a manifest.json containing
+the SHA and retained file paths. To inspect the downloaded code structure:
+
+```bash
+python analyze.py ../.data/snapshots/SNAPSHOT_UUID/source
+```
+
+Only UTF-8 .ts files are retained, excluding .d.ts and common dependency/build
+folders. TSX and other languages are not supported in this increment. No code is
+executed and no dependencies are installed from the downloaded repository.
+Snapshot status remains pending; this command does not run indexing or create
+an index. Repeating a completed download reports its existing path without
+replacing it.
+
+Limits: 10 MiB downloaded ZIP, 50 MiB declared total expanded archive content,
+3,000 ZIP entries, and 2 MiB per retained source file. Unsafe paths, links,
+unsupported ZIPs, and repositories with no supported files are rejected. Work
+is published only after extraction completes; failures discard temporary files.
+Tests use synthetic ZIPs and mocked downloads; verify real downloading locally.
