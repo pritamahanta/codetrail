@@ -9,6 +9,8 @@ from app.db.models import Repository, Snapshot, SourceFile, CodeChunk
 from app.db.session import get_db
 from app.schemas.retrieval import SearchResponse, SourceResponse, ChunkPage, ChunkResponse
 from app.services.retrieval import SourceTooLarge, read_source, search_code, source_url
+from app.services.embedding_store import embedding_counts
+from app.services.embeddings import MODEL, DIMENSIONS, PROFILE
 
 router = APIRouter(prefix='/snapshots/{snapshot_id}', tags=['retrieval'])
 Database = Annotated[Session, Depends(get_db)]
@@ -63,3 +65,12 @@ def chunks(snapshot_id: UUID, db: Database, offset: int = Query(0, ge=0),
                          chunker_version=chunk.chunker_version,
                          source_url=source_url(repo, snapshot, path, chunk.start_line, chunk.end_line),
                      ) for chunk, path in rows[:limit]])
+
+
+@router.get('/embeddings')
+def embeddings(snapshot_id: UUID, db: Database) -> dict:
+    ready_snapshot(db, snapshot_id)
+    total, embedded = embedding_counts(db, snapshot_id)
+    return {'snapshot_id': snapshot_id, 'model': MODEL, 'dimensions': DIMENSIONS,
+            'profile': PROFILE, 'total_chunks': total, 'embedded_chunks': embedded,
+            'pending_chunks': total - embedded}

@@ -22,3 +22,4 @@ class Settings(BaseSettings):
         "postgresql+psycopg://codetrail:codetrail@localhost:5434/codetrail"
     )
     redis_url: SecretStr = SecretStr("redis://localhost:6380/0")
+    gemini_api_key: SecretStr = SecretStr('')

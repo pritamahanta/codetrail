@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import JSON, Text, Integer, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from pgvector.sqlalchemy import Vector
 
 
 class Base(DeclarativeBase):
@@ -62,3 +63,13 @@ class CodeChunk(Base):
     name: Mapped[str | None] = mapped_column(String(500))
     content: Mapped[str] = mapped_column(Text)
     chunker_version: Mapped[str] = mapped_column(String(20), server_default='v1')
+
+
+class ChunkEmbedding(Base):
+    __tablename__ = 'chunk_embeddings'
+
+    chunk_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey('code_chunks.id', ondelete='CASCADE'), primary_key=True,
+    )
+    profile: Mapped[str] = mapped_column(String(100), primary_key=True)
+    vector: Mapped[list] = mapped_column(Vector(768).with_variant(JSON, 'sqlite'))

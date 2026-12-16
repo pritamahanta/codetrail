@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:1.0.0-pg17
     environment:
       POSTGRES_USER: codetrail
       POSTGRES_PASSWORD: codetrail
@@ -30,4 +30,4 @@ services:
 
 volumes:
   postgres_data:
-    redis_data:
+  redis_data:

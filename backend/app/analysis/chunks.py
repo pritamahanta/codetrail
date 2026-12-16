@@ -68,9 +68,13 @@ def backfill_chunks(engine, snapshot_id: UUID) -> int:
         if snapshot is None or snapshot.status != 'ready':
             raise ValueError('Snapshot must exist and be ready before chunking')
         files = db.scalars(select(SourceFile).where(SourceFile.snapshot_id == snapshot_id)).all()
-        db.execute(delete(CodeChunk).where(CodeChunk.file_id.in_([file.id for file in files])))
         chunks = [chunk for file in files for chunk in build_chunks(file)]
-        db.add_all(chunks)
+        file_ids = [file.id for file in files]
+        expected = {chunk.id for chunk in chunks}
+        existing = set(db.scalars(select(CodeChunk.id).where(CodeChunk.file_id.in_(file_ids))).all())
+        db.execute(delete(CodeChunk).where(CodeChunk.file_id.in_(file_ids), CodeChunk.id.not_in(expected)))
+        # Preserve unchanged rows and their paid embeddings on repeated backfills.
+        db.add_all([chunk for chunk in chunks if chunk.id not in existing])
         db.commit()
         return len(chunks)
 
