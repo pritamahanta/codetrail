@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -90,6 +90,26 @@ class AgentTests(unittest.TestCase):
         result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=model)
         self.assertEqual(len(calls), 5)
         self.assertEqual(result.findings[0].evidence_ids, ['E1'])
+
+    def test_transient_failure_after_tool_calls_does_not_repeat_tools(self):
+        model, calls = self.scripted_model()
+        original = model.function
+        failed = False
+        def respond(messages, info):
+            nonlocal failed
+            if len(calls) == 3 and not failed:
+                failed = True
+                raise ModelHTTPError(503, 'test')
+            return original(messages, info)
+        with (patch('app.agent.retry.asyncio.sleep', new_callable=AsyncMock),
+              self.assertLogs('app.agent.retry', level='WARNING')):
+            result = investigate(self.engine, self.snapshot_id, self.request(), self.settings,
+                                 model=FunctionModel(respond))
+        self.assertEqual(result.status, 'answered')
+        self.assertEqual(result.provider_retries, 1)
+        self.assertEqual(result.model_requests, 4)
+        self.assertEqual(len(result.tool_events), 3)
+        self.assertEqual(len(result.evidence), 1)
 
     def test_model_cannot_answer_without_a_tool(self):
         def respond(messages, info):

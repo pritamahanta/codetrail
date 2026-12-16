@@ -65,3 +65,4 @@ class InvestigationResult(BaseModel):
     model_requests: int
     input_tokens: int
     output_tokens: int
+    provider_retries: int = Field(default=0, ge=0, le=2)

@@ -83,7 +83,7 @@ python -m uvicorn app.main:app --reload
 ```
 
 Expected: migration 0005 (head), no schema differences, three example files,
-three functions, two import edges, and ninety-three passing tests. Database tests use
+three functions, two import edges, and 103 passing tests. Database tests use
 temporary SQLite files; the Alembic commands above verify the actual PostgreSQL
 connection and schema separately.
 
@@ -488,7 +488,7 @@ explicitly says the investigation ran but could not be saved. There is no atomic
 transaction across Gemini and PostgreSQL: repeating a POST runs the model again
 and may spend quota again. There is no question cache or idempotency key yet.
 Reports are stored only on completion; there is no running-job history or automatic
-retry. A lost HTTP response can leave a saved report; check history before retrying.
+whole-investigation retry. A lost HTTP response can leave a saved report; check history before retrying.
 
 History tests cover persistence across app restart, all three returned statuses,
 snapshot scoping, pagination, failure handling and migration preflight, using
@@ -531,7 +531,7 @@ characters. Questions are independent runs, not a conversation with shared memor
 
 Investigation requests wait up to 120 seconds in the browser; ordinary reads keep
 their 15-second timeout. While running, duplicate submission and snapshot switching
-are disabled. There is no automatic retry, progress streaming or background job.
+are disabled. The browser does not repeat the POST automatically. There is no progress streaming or background job.
 Provider errors are shown inline and the question is retained. After an ambiguous
 timeout or lost connection, refresh history before retrying: the server may have
 saved the result even though the browser did not receive it. Closing/reloading the
@@ -592,3 +592,47 @@ From frontend/, run node --test tests/codeMap.test.js and npm run build. Graph
 tests cover evidence grouping, arrow direction, repeated import sites, unresolved
 targets, self imports, capacity limits, and incomplete lookup warnings. Visual
 layout and real repository relevance still need local browser verification.
+
+## Provider resilience and live verification
+
+Generation now shares at most two extra HTTP-503 attempts across one investigation.
+The failed model request is retried with the same messages after exponential
+backoff (1–1.5 seconds, then 2–2.5 seconds). Completed repository tools are not
+re-executed by this retry layer. Only 503 is eligible: authentication, invalid
+input, quota errors, other statuses and generic network failures fail without
+this automatic retry. The provider SDK's own retries remain disabled to avoid
+multiplying attempts. The existing 90-second agent-run timeout includes retries.
+
+The result adds provider_retries (default zero when reopening older reports).
+model_requests counts logical agent/model turns; provider_retries counts additional
+transport attempts. The six-turn limit plus two extra attempts allows at most
+eight underlying generation attempts per investigation. Failed-attempt usage may
+not appear in returned token counts, so these are not exact billing measurements.
+This policy does not change embedding requests, browser POST retries, or report
+persistence. Continued provider unavailability still fails after the retry budget.
+
+With FastAPI running and a ready snapshot, run from backend/ with .venv activated:
+
+```bash
+python -m app.analysis.verify SNAPSHOT_UUID --question "Explain a function you know exists in this snapshot."
+```
+
+This makes one investigation POST and therefore can use Gemini quota. It first
+checks snapshot/storage availability, then reopens the returned saved report and
+compares its source windows with the snapshot source endpoint. The default uses
+keyword-only tools; add --semantic to allow hybrid search. --api-url overrides
+the default http://127.0.0.1:8000. The CLI uses the API's configured key, not a key
+in command-line arguments. It never automatically repeats the investigation POST.
+
+Exit 0 means an answered report passed identity, storage round-trip, citation-ID
+and source-window checks. Exit 2 means a partial/insufficient/budget-limited report
+passed those checks but did not confirm a successful answered investigation. Exit
+1 means a provider, transport, configuration, validation or consistency failure.
+After a POST-related failure, inspect history before rerunning because a report
+may already have been saved. A verified source window does not prove a claim is
+logically correct; review the findings against known code in the frontend.
+
+Automated tests mock model/HTTP requests, including a transient failure after
+tool execution. They verify retry bounds, source provenance and storage checks.
+Live Gemini availability and answer quality remain unverified. Run the command
+locally to close the outstanding live verification step.

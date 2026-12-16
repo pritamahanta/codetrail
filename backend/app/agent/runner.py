@@ -12,6 +12,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from sqlalchemy.orm import Session
 
 from app.agent.context import InvestigationContext
+from app.agent.retry import TransientRetryModel
 from app.agent.schemas import Findings, InvestigationRequest, InvestigationResult
 from app.db.models import Snapshot
 from app.services.embedding_store import embedding_counts
@@ -42,6 +43,7 @@ def model_failure_detail(exc: ModelAPIError) -> str:
         403: 'Access denied; check API key restrictions and project/model permissions',
         404: 'Model or API resource not found; check CODETRAIL_AGENT_MODEL and model access',
         429: 'Rate limit or quota exceeded; check project quota and billing',
+        503: 'Provider temporarily unavailable after bounded retries; retry later',
     }
     label = f'HTTP {status}' if type(status) is int else 'no HTTP status'
     # Google ErrorInfo reasons distinguish an invalid key from other HTTP 400s.
@@ -114,7 +116,8 @@ def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settin
         model = GoogleModel(settings.agent_model, provider=GoogleProvider(api_key=key))
     context = InvestigationContext(engine, snapshot_id, key, request.use_semantic and embedded > 0)
     usage = RunUsage()
-    agent = build_agent(model)
+    retry_model = TransientRetryModel(model)
+    agent = build_agent(retry_model)
 
     async def run():
         async with agent:
@@ -143,4 +146,5 @@ def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settin
         uncertainties=output.uncertainties, evidence=list(context.evidence.values()), tool_events=context.events,
         total_chunks=total, embedded_chunks=embedded, model_requests=usage.requests,
         input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
+        provider_retries=retry_model.provider_retries,
     )
