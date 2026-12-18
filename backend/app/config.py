@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         "postgresql+psycopg://codetrail:codetrail@localhost:5434/codetrail"
     )
     redis_url: SecretStr = SecretStr("redis://localhost:6380/0")
+    github_token: SecretStr = SecretStr('')
     gemini_api_key: SecretStr = SecretStr('')
     agent_model: str = Field(default='gemini-4-hydrogen', min_length=1, max_length=100)
     write_token: SecretStr = SecretStr('')
