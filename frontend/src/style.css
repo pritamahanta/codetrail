@@ -281,7 +281,9 @@ button.rail-toggle.secondary:hover, button.rail-toggle.secondary:focus-visible {
 .inspector-tabs { display: flex; gap: 3px; margin-top: 8px; }
 .tab { background: transparent; color: var(--muted); font-size: 12px; border-radius: 0; border-bottom: 2px solid transparent; padding: 9px 10px; }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
-.inspector-body { padding: 15px; display: grid; gap: 12px; }
+/* Keep intrinsic code widths inside the inspector, not in its grid track. */
+.inspector-body { padding: 15px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.inspector-body > * { min-width: 0; }
 .code-map > p { margin: 6px 0 12px; }
 .map-scroll { overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .map-viewport { display: block; width: 100%; height: var(--map-height, 320px); touch-action: auto; user-select: none; }
@@ -309,7 +311,7 @@ button.rail-toggle.secondary:hover, button.rail-toggle.secondary:focus-visible {
 .map-warnings { color: var(--warning-text); padding-left: 18px; font-size: 12px; }
 .map-coverage { margin-top: 14px; }
 .map-coverage p { margin: 7px 0; }
-.source-card,.activity-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 9px; scroll-margin-top: 120px; }
+.source-card,.activity-card { min-width: 0; max-width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 9px; scroll-margin-top: 120px; }
 .source-card summary span,.activity-card summary span { display: block; margin: 3px 0 0 12px; overflow-wrap: anywhere; }
 .source-card a { display: inline-block; margin: 10px 0 0; }
 pre { background: var(--code-surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px; max-height: 350px; overflow: auto; font: 11px/1.6 ui-monospace, monospace; }
@@ -358,7 +360,7 @@ button.source-reference { background: transparent; color: var(--primary); border
 .formatted-text .source-reference > code { color: var(--primary); text-decoration: underline; text-decoration-color: var(--focus-soft); text-underline-offset: 2px; }
 .formatted-text .source-reference:hover > code { background: var(--reference-hover); }
 .source-card.selected-source { border-color: var(--active-border); }
-pre.source-code { padding: 7px 0; white-space: pre; background: var(--source-surface); color: var(--source-text); }
+pre.source-code { min-width: 0; max-width: 100%; padding: 7px 0; white-space: pre; background: var(--source-surface); color: var(--source-text); }
 .source-code > code { display: block; min-width: max-content; max-width: none; font: inherit; }
 .source-line { display: flex; min-height: 1.6em; }
 .source-line-number { flex: 0 0 auto; width: var(--source-gutter, 5ch); text-align: right; padding-right: 1ch; color: var(--line-number); background: var(--source-surface);
