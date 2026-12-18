@@ -120,14 +120,48 @@ class AgentTests(unittest.TestCase):
         with self.assertRaises(InvestigationFailure):
             investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
 
-    def test_request_budget_stops_a_loop(self):
+    def test_search_loop_finalizes_without_evidence(self):
         def respond(messages, info):
-            return ModelResponse(parts=[ToolCallPart('search_code', {'query': 'validate'})])
+            if info.function_tools:
+                part = ToolCallPart('search_code', {'query': 'validate'})
+            else:
+                part = ToolCallPart(info.output_tools[0].name, {
+                    'status': 'insufficient_evidence',
+                    'uncertainties': ['No source was read'],
+                })
+            return ModelResponse(parts=[part])
         result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
-        self.assertEqual(result.status, 'limit_reached')
-        self.assertEqual(result.model_requests, 6)
+        self.assertEqual(result.status, 'insufficient_evidence')
+        self.assertEqual(result.model_requests, 5)
+        self.assertEqual(len(result.tool_events), 4)
         self.assertEqual(result.findings, [])
         self.assertTrue(result.uncertainties)
+
+    def test_finalization_reserves_a_citation_retry(self):
+        calls = []
+
+        def respond(messages, info):
+            calls.append(bool(info.function_tools))
+            step = len(calls)
+            if step == 1:
+                part = ToolCallPart('search_code', {'query': 'validate'})
+            elif step <= 4:
+                part = ToolCallPart('read_source', {'file_id': str(self.file_id)})
+            else:
+                self.assertFalse(info.function_tools)
+                part = ToolCallPart(info.output_tools[0].name, {
+                    'status': 'answered',
+                    'findings': [{'text': 'validate returns whether n is positive.',
+                                  'evidence_ids': ['E999' if step == 5 else 'E1']}],
+                })
+            return ModelResponse(parts=[part])
+
+        result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
+        self.assertEqual(calls, [True, True, True, True, False, False])
+        self.assertEqual(result.status, 'answered')
+        self.assertEqual(result.model_requests, 6)
+        self.assertEqual(len(result.tool_events), 4)
+        self.assertEqual(result.findings[0].evidence_ids, ['E1'])
 
     def test_tools_reject_foreign_files_and_unavailable_semantic_search(self):
         context = InvestigationContext(self.engine, self.snapshot_id, '', False)
