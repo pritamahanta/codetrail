@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { api } from './api.js';
+import MapViewport from './MapViewport.jsx';
 import { buildCodeMap, evidenceFiles, MAP_LIMITS } from './codeMap.js';
 
 export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSelect }) {
@@ -43,7 +44,7 @@ export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSel
   return <section className="code-map">
     <h4>Focused code map</h4>
     <p className="muted small">Evidence files and their direct import neighbors. A → B means A imports B. These are not function calls, execution order, or guaranteed change impacts.</p>
-    <div className="map-scroll"><svg viewBox={`0 0 400 ${height}`} role="group" aria-label="File import map">
+    <MapViewport width={400} height={height}>
       <defs><marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7388a7" /></marker></defs>
       <text x="8" y="18" className="map-heading">Evidence files</text><text x="222" y="18" className="map-heading">Import neighbors</text>
       {graph.edges.map((edge) => {
@@ -70,7 +71,7 @@ export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSel
           <text x="8" y="35" className="map-caption">{node.evidence.length ? 'Source evidence' : 'Import context'}</text>
         </g>;
       })}
-    </svg></div>
+    </MapViewport>
     {focused && <div className="map-selection"><strong>{focused.path}</strong>
       {focused.evidence.length > 0 && <p className="small">Source windows: {focused.evidence.map((item) =>
         <button className="citation-link" type="button" key={item.evidence_id} onClick={() => onEvidenceSelect(item.evidence_id)}>{item.evidence_id}</button>)}</p>}

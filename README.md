@@ -538,6 +538,8 @@ citation IDs and source references; individual source windows can be copied verb
 TypeScript source windows use syntax highlighting and inclusive repository line
 numbers when the content matches the recorded range. Exact inline code paths
 and contained line references link only to source windows cited by the claim.
+The code map supports bounded zoom, background dragging, keyboard navigation
+and a fit control without re-fetching import relationships.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
 Ready snapshots include a question form. It submits one new investigation,
 shows the returned answer and refreshes history. Semantic search is optional and
