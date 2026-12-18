@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
 import { usePanelVisibility } from './usePanelVisibility.js';
+import { usePanelWidths } from './usePanelWidths.js';
+import ResizeHandle from './ResizeHandle.jsx';
 import { canWrite, mergeRecentVersions } from './workspace.js';
 
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
@@ -24,9 +26,11 @@ export default function App() {
   const [ownerSet, setOwnerSet] = useState(false);
   const [config, setConfig] = useState(null);
   const [configError, setConfigError] = useState('');
-  const [sidebarOpen, setSidebarOpen, , setCompactSidebarOpen] = usePanelVisibility('repositories', '(max-width: 760px)', !activeId);
+  const [sidebarOpen, setSidebarOpen, compactSidebar, setCompactSidebarOpen] = usePanelVisibility('repositories', '(max-width: 760px)', !activeId);
   const [inspectorOpen, setInspectorOpen, compactInspector] = usePanelVisibility('details', '(max-width: 1100px)');
   const sidebarToggle = useRef(null);
+  const inspectorToggle = useRef(null);
+  const [panelWidths, resizePanel] = usePanelWidths(sidebarOpen && !compactSidebar, !!snapshot && inspectorOpen && !compactInspector);
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
 
@@ -126,10 +130,21 @@ export default function App() {
         <span className="commit-label">{snapshot.commit_sha.slice(0, 7)}</span>
         <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
       </div>}
-      <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
+      <div className="topbar-right">
+        <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
+        {snapshot && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={inspectorToggle}
+          aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
+          title={inspectorOpen ? 'Hide details' : 'Show details'} aria-label={inspectorOpen ? 'Hide details' : 'Show details'}
+          onClick={() => {
+            setInspectorOpen(!inspectorOpen);
+            if (!inspectorOpen && compactInspector) requestAnimationFrame(() =>
+              document.getElementById('investigation-inspector')?.scrollIntoView({ block: 'start' }));
+          }}><span className="panel-icon right" aria-hidden="true" /></button>}
+      </div>
     </header>
 
-    <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+    <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
+      style={{ '--left-width': `${panelWidths.left}px`, '--right-width': `${panelWidths.right}px` }}>
       <aside id="repository-sidebar" className="connection" aria-label="Repositories" hidden={!sidebarOpen}>
         <div className="sidebar-main">
           <h2 className="sidebar-heading">Repositories</h2>
@@ -192,6 +207,8 @@ export default function App() {
           {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
         </div>
       </aside>
+      {sidebarOpen && !compactSidebar && <ResizeHandle side="left" value={panelWidths.left}
+        max={panelWidths.leftMax} controls="repository-sidebar" onResize={(value) => resizePanel('left', value)} />}
 
       <main className="workspace-main">
         {(error || notice || (snapshot && snapshot.status !== 'ready')) && <div className="workspace-notices">
@@ -216,7 +233,8 @@ export default function App() {
         {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
         {snapshot && <History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy}
           writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating}
-          inspectorOpen={inspectorOpen} setInspectorOpen={setInspectorOpen} compactInspector={compactInspector} />}
+          inspectorOpen={inspectorOpen} setInspectorOpen={setInspectorOpen} compactInspector={compactInspector}
+          inspectorToggle={inspectorToggle} panelWidths={panelWidths} onResizeInspector={(value) => resizePanel('right', value)} />}
       </main>
     </div>
   </div>;
