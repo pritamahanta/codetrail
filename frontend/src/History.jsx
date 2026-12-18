@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
 import Inspector from './Inspector.jsx';
-import ResizeHandle from './ResizeHandle.jsx';
+import { PanelRail } from './ResizeHandle.jsx';
 import { chronologicalReports, HISTORY_PAGE_SIZE, missingReports, preferredReport } from './workspace.js';
 
 const statusText = (value) => value.replaceAll('_', ' ');
@@ -177,8 +177,9 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         onPendingChange={(value) => { if (value) { followBottom.current = true; } setPendingQuestion(value); }} />
         : <div className="read-only-composer muted small">Read-only workspace. Owner access is required to ask a new question.</div>}
     </section>
-    {inspectorOpen && !compactInspector && <ResizeHandle side="right" value={panelWidths.right}
-      max={panelWidths.rightMax} controls="investigation-inspector" onResize={onResizeInspector} />}
+    {!compactInspector && <PanelRail side="right" open={inspectorOpen} toggleRef={inspectorToggle}
+      onToggle={() => setInspectorOpen((value) => !value)}
+      value={panelWidths.right} max={panelWidths.rightMax} controls="investigation-inspector" onResize={onResizeInspector} />}
     <aside className="inspector-panel" id="investigation-inspector" ref={inspector} aria-label="Investigation details" hidden={!inspectorOpen}>
       <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} tab={selection.tab}
         evidenceId={selection.evidenceId} detailError={detailErrors[selection.id]} visible={inspectorOpen}

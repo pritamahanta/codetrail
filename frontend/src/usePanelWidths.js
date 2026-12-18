@@ -4,7 +4,7 @@ import { fitPanelWidths, normalizePanelWidths, resizePanel } from './panelWidths
 const storageKey = 'codetrail.panelWidths';
 const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;
 
-export function usePanelWidths(showLeft, showRight) {
+export function usePanelWidths(showLeft, showRight, railCount) {
   const [viewport, setViewport] = useState(viewportWidth);
   const [preferred, setPreferred] = useState(() => {
     try { return normalizePanelWidths(JSON.parse(localStorage.getItem(storageKey))); }
@@ -27,7 +27,7 @@ export function usePanelWidths(showLeft, showRight) {
     return () => clearTimeout(timer);
   }, [preferred]);
 
-  return [fitPanelWidths(viewport, preferred, showLeft, showRight), (side, value) => {
-    setPreferred((current) => resizePanel(viewport, current, showLeft, showRight, side, value));
+  return [fitPanelWidths(viewport, preferred, showLeft, showRight, railCount), (side, value) => {
+    setPreferred((current) => resizePanel(viewport, current, showLeft, showRight, side, value, railCount));
   }];
 }

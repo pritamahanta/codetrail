@@ -3,7 +3,8 @@ import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, st
 import History from './History.jsx';
 import { usePanelVisibility } from './usePanelVisibility.js';
 import { usePanelWidths } from './usePanelWidths.js';
-import ResizeHandle from './ResizeHandle.jsx';
+import { PanelRail } from './ResizeHandle.jsx';
+import { DIVIDER_SIZE } from './panelWidths.js';
 import { canWrite, mergeRecentVersions } from './workspace.js';
 
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
@@ -30,7 +31,9 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen, compactInspector] = usePanelVisibility('details', '(max-width: 1100px)');
   const sidebarToggle = useRef(null);
   const inspectorToggle = useRef(null);
-  const [panelWidths, resizePanel] = usePanelWidths(sidebarOpen && !compactSidebar, !!snapshot && inspectorOpen && !compactInspector);
+  const [panelWidths, resizePanel] = usePanelWidths(
+    sidebarOpen && !compactSidebar, !!snapshot && inspectorOpen && !compactInspector,
+    Number(!compactSidebar) + Number(!!snapshot && !compactInspector));
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
 
@@ -116,11 +119,11 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="secondary panel-toggle sidebar-toggle" ref={sidebarToggle}
+        {compactSidebar && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={sidebarToggle}
           aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
           title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
           aria-label={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
-          onClick={() => setSidebarOpen((value) => !value)}><span className="panel-icon" aria-hidden="true" /></button>
+          onClick={() => setSidebarOpen((value) => !value)}><span className="panel-icon" aria-hidden="true" /></button>}
         <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark">{'{ }'}</span>CodeTrail</a>
       </div>
       {snapshot && <div className="topbar-repo">
@@ -132,7 +135,7 @@ export default function App() {
       </div>}
       <div className="topbar-right">
         <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
-        {snapshot && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={inspectorToggle}
+        {snapshot && compactInspector && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={inspectorToggle}
           aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
           title={inspectorOpen ? 'Hide details' : 'Show details'} aria-label={inspectorOpen ? 'Hide details' : 'Show details'}
           onClick={() => {
@@ -144,7 +147,7 @@ export default function App() {
     </header>
 
     <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
-      style={{ '--left-width': `${panelWidths.left}px`, '--right-width': `${panelWidths.right}px` }}>
+      style={{ '--left-width': `${panelWidths.left}px`, '--right-width': `${panelWidths.right}px`, '--rail-size': `${DIVIDER_SIZE}px` }}>
       <aside id="repository-sidebar" className="connection" aria-label="Repositories" hidden={!sidebarOpen}>
         <div className="sidebar-main">
           <h2 className="sidebar-heading">Repositories</h2>
@@ -207,8 +210,10 @@ export default function App() {
           {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
         </div>
       </aside>
-      {sidebarOpen && !compactSidebar && <ResizeHandle side="left" value={panelWidths.left}
-        max={panelWidths.leftMax} controls="repository-sidebar" onResize={(value) => resizePanel('left', value)} />}
+      {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
+        onToggle={() => setSidebarOpen((value) => !value)}
+        value={panelWidths.left} max={panelWidths.leftMax} controls="repository-sidebar"
+        onResize={(value) => resizePanel('left', value)} />}
 
       <main className="workspace-main">
         {(error || notice || (snapshot && snapshot.status !== 'ready')) && <div className="workspace-notices">
