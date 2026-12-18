@@ -45,7 +45,7 @@ export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSel
     <h4>Focused code map</h4>
     <p className="muted small">Evidence files and their direct import neighbors. A → B means A imports B. These are not function calls, execution order, or guaranteed change impacts.</p>
     <MapViewport width={400} height={height}>
-      <defs><marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7388a7" /></marker></defs>
+      <defs><marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" className="map-arrow" /></marker></defs>
       <text x="8" y="18" className="map-heading">Evidence files</text><text x="222" y="18" className="map-heading">Import neighbors</text>
       {graph.edges.map((edge) => {
         const source = positions.get(edge.source), target = positions.get(edge.target);

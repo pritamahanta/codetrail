@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
+import AppearanceMenu from './AppearanceMenu.jsx';
+import { useTheme } from './useTheme.js';
+import { workspaceShortcut } from './appearance.js';
 import { usePanelVisibility } from './usePanelVisibility.js';
 import { usePanelWidths } from './usePanelWidths.js';
 import { PanelRail } from './ResizeHandle.jsx';
@@ -10,6 +13,7 @@ import { canWrite, mergeRecentVersions } from './workspace.js';
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
 
 export default function App() {
+  const [theme, setTheme] = useTheme();
   const [url, setUrl] = useState('');
   const [snapshotInput, setSnapshotInput] = useState(rememberedSnapshot);
   const [activeId, setActiveId] = useState(rememberedSnapshot);
@@ -36,6 +40,35 @@ export default function App() {
     Number(!compactSidebar) + Number(!!snapshot && !compactInspector));
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
+
+  const toggleRepositories = useCallback(() => {
+    if (sidebarOpen && document.getElementById('repository-sidebar')?.contains(document.activeElement)) sidebarToggle.current?.focus();
+    setSidebarOpen(!sidebarOpen);
+  }, [sidebarOpen, setSidebarOpen]);
+
+  const toggleDetails = useCallback(() => {
+    if (inspectorOpen && document.getElementById('investigation-inspector')?.contains(document.activeElement)) inspectorToggle.current?.focus();
+    setInspectorOpen(!inspectorOpen);
+    if (!inspectorOpen && compactInspector) requestAnimationFrame(() =>
+      document.getElementById('investigation-inspector')?.scrollIntoView({ block: 'start' }));
+  }, [inspectorOpen, compactInspector, setInspectorOpen]);
+
+  useEffect(() => {
+    function keydown(event) {
+      const action = workspaceShortcut(event);
+      if (action === 'repositories') {
+        event.preventDefault(); toggleRepositories();
+      } else if (action === 'details' && snapshot) {
+        event.preventDefault(); toggleDetails();
+      } else if (action === 'question') {
+        const input = document.getElementById('question');
+        if (input && !input.disabled) { event.preventDefault(); input.focus(); }
+      }
+    }
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [toggleRepositories, toggleDetails, snapshot]);
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,7 +156,7 @@ export default function App() {
           aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
           title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
           aria-label={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
-          onClick={() => setSidebarOpen((value) => !value)}><span className="panel-icon" aria-hidden="true" /></button>}
+          onClick={toggleRepositories}><span className="panel-icon" aria-hidden="true" /></button>}
         <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark">{'{ }'}</span>CodeTrail</a>
       </div>
       {snapshot && <div className="topbar-repo">
@@ -138,11 +171,8 @@ export default function App() {
         {snapshot && compactInspector && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={inspectorToggle}
           aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
           title={inspectorOpen ? 'Hide details' : 'Show details'} aria-label={inspectorOpen ? 'Hide details' : 'Show details'}
-          onClick={() => {
-            setInspectorOpen(!inspectorOpen);
-            if (!inspectorOpen && compactInspector) requestAnimationFrame(() =>
-              document.getElementById('investigation-inspector')?.scrollIntoView({ block: 'start' }));
-          }}><span className="panel-icon right" aria-hidden="true" /></button>}
+          onClick={toggleDetails}><span className="panel-icon right" aria-hidden="true" /></button>}
+        <AppearanceMenu theme={theme} onThemeChange={setTheme} />
       </div>
     </header>
 
@@ -211,7 +241,7 @@ export default function App() {
         </div>
       </aside>
       {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
-        onToggle={() => setSidebarOpen((value) => !value)}
+        onToggle={toggleRepositories}
         value={panelWidths.left} max={panelWidths.leftMax} controls="repository-sidebar"
         onResize={(value) => resizePanel('left', value)} />}
 
