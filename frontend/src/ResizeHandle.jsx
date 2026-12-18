@@ -48,9 +48,7 @@ export default function ResizeHandle({ side, value, max, onResize, controls }) {
       else return;
       event.preventDefault();
       onResize(next);
-    }}><span className="resize-grip" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => <span key={index} />)}
-    </span></div>;
+    }} />;
 }
 
 // The toggle remains mounted in the same rail when a panel is collapsed.
@@ -59,7 +57,7 @@ export function PanelRail({ side, open, onToggle, toggleRef, controls, ...resize
   const label = side === 'left' ? 'repositories' : 'details';
   const action = `${open ? 'Hide' : 'Show'} ${label}`;
   const pointsLeft = side === 'left' ? open : !open;
-  return <div className={`panel-rail ${open ? 'is-open' : 'is-closed'}`}>
+  return <div className={`panel-rail side-${side} ${open ? 'is-open' : 'is-closed'}`}>
     {open && <ResizeHandle side={side} controls={controls} {...resizeProps} />}
     <button type="button" className="secondary rail-toggle" ref={toggleRef}
       aria-label={action} title={action} aria-controls={controls} aria-expanded={open} onClick={onToggle}>

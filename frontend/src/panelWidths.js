@@ -2,7 +2,7 @@ export const PANEL_WIDTHS = {
   left: { min: 190, max: 400, initial: 234 },
   right: { min: 350, max: 720, initial: 420 },
 };
-export const DIVIDER_SIZE = 28;
+export const DIVIDER_SIZE = 1;
 export const MIN_CHAT_WIDTH = 340;
 
 function clamp(value, min, max) {

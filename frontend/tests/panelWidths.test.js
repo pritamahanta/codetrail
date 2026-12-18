@@ -40,7 +40,8 @@ test('collapsed rails remain visible without consuming the chat minimum', () => 
   const preferred = { left: 400, right: 720 };
   const fitted = fitPanelWidths(1101, preferred, false, true, 2);
   assert.equal(fitted.left, 0);
-  assert.equal(fitted.right, 1101 - 2 * DIVIDER_SIZE - MIN_CHAT_WIDTH);
+  assert.equal(DIVIDER_SIZE, 1);
+  assert.equal(fitted.right, Math.min(720, 1101 - 2 * DIVIDER_SIZE - MIN_CHAT_WIDTH));
   const next = resizePanel(1101, preferred, false, true, 'right', 900, 2);
   assert.equal(next.left, 400);
   assert.equal(next.right, fitted.right);
