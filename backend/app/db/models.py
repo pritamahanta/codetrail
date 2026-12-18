@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Text, Integer, CheckConstraint, Date, DateTime, ForeignKey, String, UniqueConstraint, Uuid, func
+from sqlalchemy import JSON, Text, Integer, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from pgvector.sqlalchemy import Vector
 
@@ -75,15 +75,37 @@ class ChunkEmbedding(Base):
     vector: Mapped[list] = mapped_column(Vector(768).with_variant(JSON, 'sqlite'))
 
 
+class ChatSession(Base):
+    __tablename__ = 'chat_sessions'
+    __table_args__ = (
+        UniqueConstraint('id', 'snapshot_id', name='uq_chat_session_snapshot'),
+        CheckConstraint('length(owner_key_hash) = 64', name='ck_chat_owner_key_hash'),
+        Index('ix_chat_sessions_owner_updated', 'owner_key_hash', 'updated_at', 'id'),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('snapshots.id', ondelete='CASCADE'), index=True)
+    # Store a digest of the browser credential, never its raw secret.
+    owner_key_hash: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(120), server_default='New chat')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class InvestigationReport(Base):
     __tablename__ = 'investigation_reports'
     __table_args__ = (
         CheckConstraint("status IN ('answered', 'insufficient_evidence', 'limit_reached')",
                         name='ck_investigation_report_status'),
+        ForeignKeyConstraint(['chat_session_id', 'snapshot_id'], ['chat_sessions.id', 'chat_sessions.snapshot_id'],
+                             name='fk_investigation_chat_snapshot', ondelete='CASCADE'),
+        Index('ix_investigation_reports_chat_created', 'chat_session_id', 'created_at', 'id'),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('snapshots.id', ondelete='CASCADE'), index=True)
+    # Legacy reports have no browser owner and remain unassigned.
+    chat_session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     question: Mapped[str] = mapped_column(String(2000))
     status: Mapped[str] = mapped_column(String(30))
     result: Mapped[dict] = mapped_column(JSON)

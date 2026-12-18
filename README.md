@@ -506,6 +506,16 @@ investigation; refresh history before submitting again. Public quotas, owner
 access, keyword-only public searches and the public concurrency guard also apply
 to streaming requests.
 
+Migration 0007 prepares the database for chat sessions. A session belongs to a
+single snapshot and stores a browser-owner credential digest. The database
+rejects attaching reports from a different snapshot. Existing reports keep
+their IDs, source evidence and timestamps with a null session ID (shared
+history). This schema-only step does not expose session APIs or change existing
+history visibility. Session access checks must be implemented before creating
+session-linked reports through the API. Downgrade is blocked once sessions exist
+so owned data cannot accidentally become shared history.
+
+
 
 History tests cover persistence across app restart, all three returned statuses,
 snapshot scoping, pagination, failure handling and migration preflight, using

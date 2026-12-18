@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from uuid import uuid4
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,12 +9,12 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import event, inspect, select
+from sqlalchemy import event, inspect, select, MetaData, Table
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import ROOT
-from app.db.models import Base, Repository, Snapshot
+from app.db.models import Base, Repository, Snapshot, ChatSession, InvestigationReport
 from app.db.session import build_engine
 
 
@@ -72,3 +73,65 @@ class DatabaseTests(unittest.TestCase):
             session.flush()
         with Session(self.engine) as session:
             self.assertIsNone(session.scalar(select(Repository)))
+
+    def test_chat_session_schema_prevents_cross_snapshot_reports(self):
+        with Session(self.engine) as db:
+            repo = Repository(owner='example', name='demo')
+            db.add(repo)
+            db.flush()
+            first = Snapshot(repository_id=repo.id, commit_sha='a' * 40)
+            second = Snapshot(repository_id=repo.id, commit_sha='b' * 40)
+            db.add_all([first, second])
+            db.flush()
+            chat = ChatSession(snapshot_id=first.id, owner_key_hash='a' * 64)
+            db.add(chat)
+            db.commit()
+            self.assertEqual(chat.title, 'New chat')
+            self.assertIsNotNone(chat.created_at)
+            self.assertIsNotNone(chat.updated_at)
+            db.add(InvestigationReport(snapshot_id=second.id, chat_session_id=chat.id,
+                                       question='Wrong snapshot', status='answered', result={}))
+            with self.assertRaises(IntegrityError):
+                db.commit()
+            db.rollback()
+            db.add(InvestigationReport(snapshot_id=first.id, chat_session_id=chat.id,
+                                       question='Correct snapshot', status='answered', result={}))
+            db.add(InvestigationReport(snapshot_id=second.id, question='Legacy report',
+                                       status='answered', result={}))
+            db.commit()
+            self.assertEqual(len(db.scalars(select(InvestigationReport)).all()), 2)
+        with self.assertRaisesRegex(RuntimeError, 'chat sessions exist'):
+            command.downgrade(self.config, '0006')
+        self.assertIn('chat_sessions', inspect(self.engine).get_table_names())
+
+    def test_chat_migration_preserves_existing_report_on_upgrade_and_downgrade(self):
+        command.downgrade(self.config, '0006')
+        with Session(self.engine, expire_on_commit=False) as db:
+            repo = Repository(owner='example', name='demo')
+            db.add(repo)
+            db.flush()
+            snapshot = Snapshot(repository_id=repo.id, commit_sha='a' * 40)
+            db.add(snapshot)
+            db.commit()
+            snapshot_id = snapshot.id
+        report_id = uuid4()
+        original = {'question': 'Existing question', 'evidence': [{'evidence_id': 'E1'}]}
+        with self.engine.begin() as connection:
+            reports = Table('investigation_reports', MetaData(), autoload_with=connection)
+            connection.execute(reports.insert().values(id=report_id.hex, snapshot_id=snapshot_id.hex,
+                               question='Existing question', status='answered', result=original))
+            before = connection.execute(select(reports).where(reports.c.id == report_id.hex)).one()
+        command.upgrade(self.config, 'head')
+        with Session(self.engine) as db:
+            report = db.get(InvestigationReport, report_id)
+            self.assertIsNone(report.chat_session_id)
+            self.assertEqual(report.result, original)
+            self.assertEqual(report.created_at, before.created_at)
+            self.assertEqual(report.snapshot_id, snapshot_id)
+        command.downgrade(self.config, '0006')
+        with self.engine.connect() as connection:
+            reports = Table('investigation_reports', MetaData(), autoload_with=connection)
+            after = connection.execute(select(reports).where(reports.c.id == report_id.hex)).one()
+            self.assertEqual(after, before)
+            self.assertNotIn('chat_sessions', inspect(connection).get_table_names())
+        command.upgrade(self.config, 'head')
