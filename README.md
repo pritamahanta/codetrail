@@ -564,7 +564,11 @@ characters. Questions are independent runs, not a conversation with shared memor
 
 Investigation requests wait up to 120 seconds in the browser; ordinary reads keep
 their 15-second timeout. While running, duplicate submission and snapshot switching
-are disabled. The browser does not repeat the POST automatically. There is no progress streaming or background job.
+are disabled. The browser does not repeat the POST automatically. The chat uses
+the SSE response to show the current tool, recent tool calls with outcomes and
+durations, and report saving. It does not invent progress percentages or stream
+unvalidated model text. The final saved report replaces the transient progress.
+An older API returning JSON to the same request remains supported.
 Provider errors are shown inline and the question is retained. After an ambiguous
 timeout or lost connection, refresh history before retrying: the server may have
 saved the result even though the browser did not receive it. Closing/reloading the

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { post } from './api.js';
+import { streamInvestigation } from './api.js';
 
 const examples = [
   'Which files contain the main application logic?',
@@ -7,7 +7,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, showExamples, historyControls }) {
+export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, onProgress, showExamples, historyControls }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -25,16 +25,20 @@ export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunni
     controller.current = new AbortController();
     setRunning(true); onRunningChange(true); onPendingChange(text); setError('');
     try {
-      const report = await post(`/snapshots/${snapshotId}/investigations`, {
+      const report = await streamInvestigation(snapshotId, {
         question: text, use_semantic: allowSemantic && semantic,
-      }, { timeoutMs: 120000, signal: controller.current.signal });
+      }, { signal: controller.current.signal, onProgress });
+      if (controller.current.signal.aborted) return;
       onSaved(report);
       setQuestion('');
     } catch (error) {
       if (!controller.current.signal.aborted) setError(error.message);
     } finally {
       pending.current = false;
-      setRunning(false); onRunningChange(false); onPendingChange('');
+      if (!controller.current.signal.aborted) {
+        setRunning(false); onPendingChange('');
+      }
+      onRunningChange(false);
     }
   }
 

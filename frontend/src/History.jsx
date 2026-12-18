@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
+import LiveProgress from './LiveProgress.jsx';
+import { initialProgress, reduceProgress } from './investigationStream.js';
 import Inspector from './Inspector.jsx';
 import FormattedText from './FormattedText.jsx';
 import CopyButton from './CopyButton.jsx';
@@ -59,6 +61,7 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   const [reports, setReports] = useState(() => new Map());
   const [selection, setSelection] = useState({ id: '', tab: 'map', evidenceId: '' });
   const [pendingQuestion, setPendingQuestion] = useState('');
+  const [progress, setProgress] = useState(initialProgress);
   const cache = useRef(new Map());
   const transcript = useRef(null);
   const inspector = useRef(null);
@@ -108,10 +111,10 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   }, [snapshotId, offset, revision]);
 
   useEffect(() => {
-    if (transcript.current && followBottom.current && offset === 0) {
+    if (transcript.current && followBottom.current && (offset === 0 || pendingQuestion)) {
       transcript.current.scrollTop = transcript.current.scrollHeight;
     }
-  }, [page, reports, pendingQuestion, offset]);
+  }, [page, reports, pendingQuestion, offset, progress]);
 
   function changePage(next) {
     followBottom.current = next === 0;
@@ -178,12 +181,13 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         {pendingQuestion && <article className="conversation-turn">
           <div className="question-row"><div className="question-bubble">{pendingQuestion}</div></div>
           <div className="answer-row"><span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
-            <div className="answer-content" role="status"><strong>CodeTrail</strong><p className="muted investigating">Investigating the source…</p></div></div>
+            <div className="answer-content"><strong>CodeTrail</strong><LiveProgress progress={progress} /></div></div>
         </article>}
       </div>
       {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
         showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange} historyControls={historyControls}
-        onPendingChange={(value) => { if (value) { followBottom.current = true; } setPendingQuestion(value); }} />
+        onProgress={(name, payload) => setProgress((current) => reduceProgress(current, name, payload))}
+        onPendingChange={(value) => { if (value) { followBottom.current = true; } setProgress(initialProgress()); setPendingQuestion(value); }} />
         : <div className="read-only-composer muted small">{historyControls}
           <p>Read-only workspace. Owner access is required to ask a new question.</p></div>}
     </section>

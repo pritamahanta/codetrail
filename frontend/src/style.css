@@ -387,3 +387,15 @@ pre.source-code { padding: 7px 0; white-space: pre; background: var(--source-sur
 .shortcut-row { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 11px; }
 .shortcut-row kbd { white-space: nowrap; background: var(--soft); border: 1px solid var(--border); border-radius: 4px;
   color: var(--muted); font: 10px ui-monospace, monospace; padding: 3px 5px; }
+
+.live-progress { margin-top: 9px; display: grid; gap: 8px; font-size: 12px; }
+.live-progress-status { display: flex; align-items: center; gap: 8px; color: var(--primary); font-weight: 600; min-width: 0; }
+.progress-spinner { width: 13px; height: 13px; border: 2px solid var(--accent-border); border-top-color: var(--primary); border-radius: 50%; flex: 0 0 13px; animation: progress-spin 0.9s linear infinite; }
+@keyframes progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .progress-spinner { animation: none; } }
+.live-progress-list { list-style: none; margin: 0; padding: 5px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
+.live-progress-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: baseline; gap: 7px; }
+.progress-tool-mark { font-weight: 700; text-align: center; color: var(--primary); }
+.progress-tool-mark.completed { color: var(--success-text); }
+.progress-tool-mark.failed { color: var(--error-text); }
+.progress-tool-detail { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
