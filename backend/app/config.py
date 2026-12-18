@@ -25,5 +25,6 @@ class Settings(BaseSettings):
     github_token: SecretStr = SecretStr('')
     gemini_api_key: SecretStr = SecretStr('')
     agent_model: str = Field(default='gemini-4-hydrogen', min_length=1, max_length=100)
+    agent_request_timeout: int = Field(default=25, ge=5, le=60)
     write_token: SecretStr = SecretStr('')
     frontend_dir: Path | None = None

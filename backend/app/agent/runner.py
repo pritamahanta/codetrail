@@ -139,7 +139,7 @@ def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settin
                 f'Embedding coverage: {embedded}/{total}.', deps=context, usage=usage, timeout=90,
                 usage_limits=UsageLimits(request_limit=6, tool_calls_limit=10,
                                          input_tokens_limit=24000, output_tokens_limit=6000),
-                model_settings={'max_tokens': 2200, 'timeout': 25, 'max_retries': 0},
+                model_settings={'max_tokens': 2200, 'timeout': settings.agent_request_timeout, 'max_retries': 0},
             )
     try:
         output = asyncio.run(run()).output
