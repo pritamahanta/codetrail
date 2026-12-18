@@ -54,6 +54,15 @@ p { margin: 10px 0 18px; }
 .panel { padding: 26px; border: 1px solid #dfe4ec; border-radius: 11px; background: white; box-shadow: 0 2px 3px #1e293b03; }
 .connection { position: sticky; top: 20px; }
 .connection p { font-size: 13px; }
+.demo-entry { padding: 16px; margin-bottom: 22px; border: 1px solid #c9d9f4; border-radius: 9px; background: #f2f6ff; }
+.demo-entry h2 { margin-bottom: 6px; }
+.demo-entry p { margin: 0 0 14px; color: #52637d; }
+.demo-entry button { width: 100%; }
+.connection > details > form { margin-top: 12px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggestions button { text-align: left; font-size: 12px; font-weight: 500; padding: 6px 10px; }
+.ask details { margin: 0; width: fit-content; }
+.ask details .checkbox { margin-top: 10px; }
 .content { min-width: 0; display: grid; gap: 20px; }
 .divider { height: 1px; background: #e8ebf0; margin: 26px 0; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }

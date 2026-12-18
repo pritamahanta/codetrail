@@ -662,7 +662,7 @@ development writes. This is a single-owner demo guard, not user-account auth.
 Generate a token locally with python -c "import secrets; print(secrets.token_urlsafe(32))"
 and place it in backend/.env as CODETRAIL_WRITE_TOKEN. Use runtime environment
 configuration on a cloud service. Never put it in source code, Git, build args or
-Vite variables. In the browser, use Owner access → Use token. The token stays in
+Vite variables. In the browser, use Owner settings → Enable owner controls. The token stays in
 module memory for that tab and is sent only on write requests. Reloading or Clear
 token removes it. The server validates it on each request; setting it in the UI
 does not prove it is correct. Use HTTPS when hosted. Swagger's Authorize button
@@ -672,6 +672,17 @@ token automatically. No secret is included in workspace links.
 An opened snapshot updates the address to /?snapshot=UUID. Sharing that URL opens
 the same workspace in a fresh browser; the recipient can browse public history
 and maps. No owner token is transferred. Older localStorage reopening still works.
+
+For a one-click public demo, create and index a repository, save at least one
+answered investigation, then set CODETRAIL_DEMO_SNAPSHOT_ID to its snapshot UUID
+in the deployed service's runtime environment. The public GET /workspace-config
+endpoint exposes that UUID and the write-access mode (never the owner token).
+The demo button opens existing data and prefers an answered saved report; it
+does not start indexing or call Gemini. Omit the variable when no demo exists.
+New repository analyses automatically queue indexing after connection when needed.
+The UI hides protected controls from visitors, but server-side write authorization
+remains authoritative. Semantic search is requested by default when available
+and can be disabled under Search settings.
 
 ## Container setup
 

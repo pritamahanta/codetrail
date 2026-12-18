@@ -6,9 +6,15 @@ from fastapi.responses import JSONResponse
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 
 
+def write_access_mode(settings):
+    if settings.write_token.get_secret_value():
+        return 'owner'
+    return 'read_only' if settings.environment == 'production' else 'open'
+
+
 def install_write_access(app, settings):
     expected = settings.write_token.get_secret_value()
-    protected = settings.environment == 'production' or bool(expected)
+    protected = write_access_mode(settings) != 'open'
 
     @app.middleware('http')
     async def owner_access(request: Request, call_next):

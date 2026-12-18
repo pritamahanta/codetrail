@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.access import install_write_access
+from app.access import install_write_access, write_access_mode
 from app.config import Settings
 from app.db.session import build_engine
 from app.routes.health import router as health_router
@@ -35,6 +35,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     router = APIRouter()
+
+    @router.get('/workspace-config', tags=['workspace'])
+    def workspace_config() -> dict[str, str | None]:
+        """Public UI configuration; never includes credentials."""
+        return {
+            'write_access': write_access_mode(settings),
+            'demo_snapshot_id': str(settings.demo_snapshot_id) if settings.demo_snapshot_id else None,
+        }
+
     for routes in (health_router, repositories_router, snapshots_router, jobs_router,
                    investigations_router, retrieval_router):
         router.include_router(routes)

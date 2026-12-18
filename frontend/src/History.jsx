@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
 import CodeMap from './CodeMap.jsx';
+import { preferredReport } from './workspace.js';
 
 const statusText = (value) => value.replaceAll('_', ' ');
 const dateText = (value) => new Date(value).toLocaleString();
@@ -49,7 +50,7 @@ function Report({ id }) {
   </article>;
 }
 
-export default function History({ snapshotId, ready, onRunningChange }) {
+export default function History({ snapshotId, ready, writeEnabled, onRunningChange }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -59,7 +60,11 @@ export default function History({ snapshotId, ready, onRunningChange }) {
     const controller = new AbortController();
     setPage(null); setError('');
     api(`/snapshots/${snapshotId}/investigations?offset=${offset}&limit=10`, { signal: controller.signal })
-      .then(setPage).catch((error) => { if (!controller.signal.aborted) setError(error.message); });
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setPage(result);
+        setSelected((current) => current || preferredReport(result.items));
+      }).catch((error) => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [snapshotId, offset, revision]);
   function showSaved(report) {
@@ -68,12 +73,13 @@ export default function History({ snapshotId, ready, onRunningChange }) {
     setRevision((n) => n + 1);
   }
   return <section className="panel">
-    <div className="section-heading"><div><div className="eyebrow">Workspace</div><h2>Investigations</h2></div>
+    <div className="section-heading"><h2>Investigations</h2>
       <button className="secondary" onClick={() => setRevision((n) => n + 1)}>Refresh history</button></div>
-    <Ask snapshotId={snapshotId} ready={ready} onSaved={showSaved} onRunningChange={onRunningChange} />
+    {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} onSaved={showSaved} onRunningChange={onRunningChange} />
+      : <p className="muted">Explore the saved questions and their source-backed answers. Starting new investigations requires owner access.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {!page && !error && <p role="status">Loading history…</p>}
-    {page?.items.length === 0 && <p className="empty">No reports on this page. Saved investigation responses will appear here.</p>}
+    {page?.items.length === 0 && <p className="empty">No saved investigations yet.</p>}
     {page && <><div className="history-list">{page.items.map((item) =>
       <button key={item.id} className={`history-item ${selected === item.id ? 'selected' : ''}`} onClick={() => setSelected(item.id)}>
         <strong>{item.question}</strong><span>{statusText(item.status)} · {dateText(item.created_at)}</span>

@@ -1,6 +1,7 @@
 """Validated settings loaded from environment variables and the root .env file."""
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,3 +29,4 @@ class Settings(BaseSettings):
     agent_request_timeout: int = Field(default=25, ge=5, le=60)
     write_token: SecretStr = SecretStr('')
     frontend_dir: Path | None = None
+    demo_snapshot_id: UUID | None = None

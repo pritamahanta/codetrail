@@ -29,6 +29,29 @@ class HostedAccessTests(unittest.TestCase):
             response = client.post('/repositories', json={'url': 'https://github.com/example/demo'})
             self.assertEqual(response.status_code, 201)
 
+    def test_workspace_config_exposes_demo_id_and_access_mode_but_not_token(self):
+        demo_id = '12345678-1234-4123-8123-123456789abc'
+        for overrides, mode in [
+            ({}, 'open'),
+            ({'environment': 'production'}, 'read_only'),
+            ({'environment': 'production', 'write_token': 'private-owner-token'}, 'owner'),
+            ({'write_token': 'private-owner-token'}, 'owner'),
+        ]:
+            with self.subTest(mode=mode), TestClient(create_app(self.settings(
+                demo_snapshot_id=demo_id, **overrides,
+            ))) as client:
+                for path in ('/workspace-config', '/api/workspace-config'):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json(), {
+                        'write_access': mode, 'demo_snapshot_id': demo_id,
+                    })
+                    self.assertNotIn('private-owner-token', response.text)
+
+    def test_workspace_config_without_demo(self):
+        with TestClient(create_app(self.settings())) as client:
+            self.assertIsNone(client.get('/api/workspace-config').json()['demo_snapshot_id'])
+
     def test_production_without_token_is_read_only_before_provider_execution(self):
         with TestClient(create_app(self.settings(environment='production'))) as client:
             self.assertEqual(client.get('/health').status_code, 200)
