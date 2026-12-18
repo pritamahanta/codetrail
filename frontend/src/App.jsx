@@ -217,80 +217,100 @@ export default function App() {
         <div className="sidebar-brand">
           <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeTrail</a>
         </div>
-        {snapshot && <div className="current-version">
-          <a className="current-repository-link" href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`}
-            target="_blank" rel="noreferrer" title="Open this commit on GitHub">{repository.owner}/{repository.name} <span aria-hidden="true">↗</span></a>
-          <div className="current-version-meta">
-            <span className="commit-label" title={snapshot.commit_sha}>{snapshot.commit_sha.slice(0, 7)}</span>
-            <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
-          </div>
-        </div>}
-        <ChatSidebar chats={chats} activeId={activeId} view={displayView} recent={recent}
-          canStart={canStartChat} canRename={writeEnabled} locked={locked} identityError={identity.error}
-          onNew={startChat} onOpen={openChat} onShared={() => { if (!locked) switchView('shared'); }} onRename={renameChat} />
-        <div className="sidebar-main">
-          <h2 className="sidebar-heading">Repositories</h2>
-          {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
-          {configError && <p className="error small" role="alert">Could not load settings. Refresh the page.</p>}
-          {writeEnabled && <form onSubmit={connect} className="repo-form">
-            <label htmlFor="repository">Public GitHub URL (.ts)</label>
-            <input id="repository" type="url" required placeholder="https://github.com/owner/repo"
-              value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
-            <button disabled={locked}>{busy === 'connect' ? 'Preparing…' : '+ Analyze repository'}</button>
-          </form>}
-          {config?.demo_snapshot_id && <button type="button" className="secondary demo-button" disabled={locked} onClick={openDemo}>
-            Explore demo <span aria-hidden="true">↗</span>
-          </button>}
-          {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Source and shared history are public. TypeScript (.ts) only.</p>}
-          <div className="recent-heading"><h2 className="sidebar-heading">Recent versions</h2>
-            <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
-          <nav aria-label="Recently opened repository versions" className="recent-list">
-            {!recent.length && <p className="muted small">Analyzed repositories will appear here.</p>}
-            {recent.map((version) => <button key={version.id} type="button" disabled={locked}
-              className={`recent-version ${version.id === activeId ? 'current' : ''}`}
-              aria-current={version.id === activeId ? 'true' : undefined} onClick={() => openVersion(version.id)}>
-              <strong>{version.label}</strong>
-              <span><code>{version.sha.slice(0, 7)}</code> · {statusLabel[version.status] || version.status}</span>
-            </button>)}
-          </nav>
-        </div>
-        <div className="sidebar-settings">
-          <details><summary>Open by snapshot ID</summary>
-            <form onSubmit={(event) => { event.preventDefault(); if (!locked) openVersion(snapshotInput.trim()); }}>
-              <label htmlFor="snapshot">Repository version ID</label>
-              <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput}
-                onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
-              <button className="secondary" disabled={locked}>Open version</button>
-            </form>
+        <button type="button" className={`secondary new-chat-button ${view.mode === 'draft' ? 'current' : ''}`}
+          disabled={!canStartChat || locked} onClick={startChat}>
+          <span className="new-chat-icon" aria-hidden="true">＋</span> New chat
+        </button>
+        <div className="sidebar-scroll">
+          <details className="repository-group" open={!snapshot}>
+            <summary className="sidebar-group-summary">
+              <span className="repository-icon" aria-hidden="true">{'{ }'}</span>
+              <span className="repository-summary-text">
+                <strong>{snapshot ? repository.name : 'Repositories'}</strong>
+                {snapshot && <small>{snapshot.commit_sha.slice(0, 7)} · {statusLabel[snapshot.status] || snapshot.status}</small>}
+              </span>
+              <span className="disclosure-chevron" aria-hidden="true">›</span>
+            </summary>
+            {snapshot && <div className="current-version">
+              <a className="current-repository-link" href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`}
+                target="_blank" rel="noreferrer" title="Open this commit on GitHub">{repository.owner}/{repository.name} <span aria-hidden="true">↗</span></a>
+              <div className="current-version-meta">
+                <span className="commit-label" title={snapshot.commit_sha}>{snapshot.commit_sha.slice(0, 7)}</span>
+                <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
+              </div>
+            </div>}
+            <div className="sidebar-main">
+              {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
+              {configError && <p className="error small" role="alert">Could not load settings. Refresh the page.</p>}
+              {writeEnabled && <form onSubmit={connect} className="repo-form">
+                <label htmlFor="repository">Public GitHub URL (.ts)</label>
+                <input id="repository" type="url" required placeholder="https://github.com/owner/repo"
+                  value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
+                <button disabled={locked}>{busy === 'connect' ? 'Preparing…' : '+ Analyze repository'}</button>
+              </form>}
+              {config?.demo_snapshot_id && <button type="button" className="secondary demo-button" disabled={locked} onClick={openDemo}>
+                Explore demo <span aria-hidden="true">↗</span>
+              </button>}
+              {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Source and shared history are public. TypeScript (.ts) only.</p>}
+              <div className="recent-heading"><h2 className="sidebar-heading">Recent versions</h2>
+                <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
+              <nav aria-label="Recently opened repository versions" className="recent-list">
+                {!recent.length && <p className="muted small">Analyzed repositories will appear here.</p>}
+                {recent.map((version) => <button key={version.id} type="button" disabled={locked}
+                  className={`recent-version ${version.id === activeId ? 'current' : ''}`}
+                  aria-current={version.id === activeId ? 'true' : undefined} onClick={() => openVersion(version.id)}>
+                  <strong>{version.label}</strong>
+                  <span><code>{version.sha.slice(0, 7)}</code> · {statusLabel[version.status] || version.status}</span>
+                </button>)}
+              </nav>
+              <details><summary>Open by snapshot ID</summary>
+                <form onSubmit={(event) => { event.preventDefault(); if (!locked) openVersion(snapshotInput.trim()); }}>
+                  <label htmlFor="snapshot">Repository version ID</label>
+                  <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput}
+                    onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
+                  <button className="secondary" disabled={locked}>Open version</button>
+                </form>
+              </details>
+              {snapshot && <details><summary>Version details</summary>
+                <dl><dt>Commit</dt><dd><a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer"><code>{snapshot.commit_sha}</code></a></dd>
+                  <dt>Snapshot ID</dt><dd><code>{snapshot.id}</code></dd></dl>
+              </details>}
+            </div>
           </details>
-          {snapshot && <details><summary>Version details</summary>
-            <dl><dt>Commit</dt><dd><a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer"><code>{snapshot.commit_sha}</code></a></dd>
-              <dt>Snapshot ID</dt><dd><code>{snapshot.id}</code></dd></dl>
-          </details>}
-          {['owner', 'public'].includes(config?.write_access) && <details>
-            <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
-            <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership remains browser-scoped.'}</p>
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              const value = tokenInput.trim();
-              if (!value || locked) return;
-              setOwnerToken(value); setOwnerSet(true); setTokenInput('');
-            }}>
-              <label htmlFor="owner-token">Owner token</label>
-              <input id="owner-token" type="password" autoComplete="off" required value={tokenInput}
-                disabled={locked} onChange={(event) => setTokenInput(event.target.value)} />
-              <button className="secondary" disabled={locked}>Enable owner controls</button>
-            </form>
-            {ownerSet && <p className="muted small">Token is validated by the server on protected requests and is kept only for this page.</p>}
-            {ownerSet && <button className="secondary" disabled={locked} onClick={() => {
-              setOwnerToken(''); setOwnerSet(false);
-            }}>Clear token</button>}
-          </details>}
-          {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
-          <AppearanceMenu theme={theme} onThemeChange={setTheme} />
-          <a className="sidebar-docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'}
-            target="_blank" rel="noreferrer"><span aria-hidden="true" className="sidebar-docs-icon">{'{ }'}</span>API documentation <span className="external-arrow" aria-hidden="true">↗</span></a>
+          <ChatSidebar chats={chats} activeId={activeId} view={displayView} recent={recent}
+            canRename={writeEnabled} locked={locked} identityError={identity.error}
+            onOpen={openChat} onShared={() => { if (!locked) switchView('shared'); }} onRename={renameChat} />
         </div>
+        <details className="settings-group">
+          <summary className="sidebar-group-summary"><span className="settings-icon" aria-hidden="true">⚙</span>
+            <strong>Settings</strong><span className="disclosure-chevron" aria-hidden="true">›</span></summary>
+          <div className="sidebar-settings">
+            {['owner', 'public'].includes(config?.write_access) && <details>
+              <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
+              <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership remains browser-scoped.'}</p>
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                const value = tokenInput.trim();
+                if (!value || locked) return;
+                setOwnerToken(value); setOwnerSet(true); setTokenInput('');
+              }}>
+                <label htmlFor="owner-token">Owner token</label>
+                <input id="owner-token" type="password" autoComplete="off" required value={tokenInput}
+                  disabled={locked} onChange={(event) => setTokenInput(event.target.value)} />
+                <button className="secondary" disabled={locked}>Enable owner controls</button>
+              </form>
+              {ownerSet && <p className="muted small">Token is validated by the server on protected requests and is kept only for this page.</p>}
+              {ownerSet && <button className="secondary" disabled={locked} onClick={() => {
+                setOwnerToken(''); setOwnerSet(false);
+              }}>Clear token</button>}
+            </details>}
+            {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
+            <AppearanceMenu theme={theme} onThemeChange={setTheme} />
+            <p className="muted small chat-storage-note">Clearing browser site data removes access to your saved chats.</p>
+            <a className="sidebar-docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'}
+              target="_blank" rel="noreferrer"><span aria-hidden="true" className="sidebar-docs-icon">{'{ }'}</span>API documentation <span className="external-arrow" aria-hidden="true">↗</span></a>
+          </div>
+        </details>
       </aside>
       {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
         onToggle={toggleRepositories}

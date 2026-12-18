@@ -582,8 +582,10 @@ numbers when the content matches the recorded range. Exact inline code paths
 and contained line references link only to source windows cited by the claim.
 The code map supports bounded zoom, background dragging, keyboard navigation
 and a fit control without re-fetching import relationships.
-The full-height workspace keeps branding, the active commit/status, API documentation
-and settings in the repository sidebar instead of a separate top navigation bar.
+The full-height workspace prioritizes saved chats and a visible New chat action.
+Repository controls expand from the active commit summary; owner access, appearance
+and API documentation are grouped under Settings. Empty drafts center the composer
+and suggested questions. Light and dark themes use neutral surfaces with blue accents.
 Compact layouts retain edge toggles so the panels remain accessible when closed.
 The sidebar appearance section provides system, light and dark themes and documents
 Alt+Shift+L / R / K shortcuts for repository navigation, investigation details

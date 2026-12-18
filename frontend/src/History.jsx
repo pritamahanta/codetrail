@@ -160,6 +160,7 @@ export default function History({ snapshotId, view, chatKey, onSavedReport, onNe
   const selectedReport = reports.get(selection.id);
   const selectedItem = page?.items.find((item) => item.id === selection.id);
   const controlsDisabled = loading || !!pendingQuestion;
+  const emptyDraft = view.mode === 'draft' && page?.items.length === 0 && !pendingQuestion && !error;
   const historyControls = <div className="history-controls">
     <span className="muted small">{view.mode === 'shared' ? 'Shared history' : view.mode === 'draft' ? 'New chat' : view.title} · Independent questions</span>
     <nav className="history-actions" aria-label="Investigation history" aria-busy={loading}>
@@ -175,7 +176,7 @@ export default function History({ snapshotId, view, chatKey, onSavedReport, onNe
     </nav>
   </div>;
   return <div className={`investigation-layout ${inspectorOpen ? '' : 'inspector-closed'}`}>
-    <section className="chat-panel" aria-label="Investigation conversation">
+    <section className={`chat-panel ${emptyDraft ? 'empty-draft' : ''}`} aria-label="Investigation conversation">
       <h1 className="sr-only">Investigations</h1>
       <div className="chat-thread" ref={transcript} onScroll={(event) => {
         const element = event.currentTarget;

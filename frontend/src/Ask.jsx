@@ -45,9 +45,6 @@ export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, o
   }
 
   return <form className="composer ask" onSubmit={submit} aria-busy={running}>
-    {showExamples && <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
-      <button className="secondary" type="button" key={example} disabled={!ready || running}
-        onClick={() => setQuestion(example)}>{example}</button>)}</div>}
     <label htmlFor="question" className="sr-only">Ask about this repository</label>
     <div className="composer-input">
       <textarea id="question" rows={2} maxLength={2000} required disabled={!ready || running}
@@ -66,9 +63,12 @@ export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, o
         <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Send ↑'}</button>
       </div>
     </div>
+    {showExamples && <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
+      <button className="secondary" type="button" key={example} disabled={!ready || running}
+        onClick={() => setQuestion(example)}>{example}</button>)}</div>}
     {historyControls}
     <p className="muted small" id="question-help">{ready
-      ? 'Chats are saved in this browser’s workspace. Questions are independent; avoid sensitive information. Enter to send · Shift+Enter for newline.'
+      ? 'Avoid sensitive information. Enter to send · Shift+Enter for newline.'
       : 'Wait for repository analysis to finish before asking a question.'}</p>
     {error && <div role="alert" className="error">{error}<p className="small">Refresh saved chats and history before retrying if the response was lost. A repeated submission starts another investigation.</p></div>}
   </form>;
