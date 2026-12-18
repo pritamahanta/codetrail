@@ -126,9 +126,13 @@ def build_agent(model):
     @agent.output_validator
     def validate_evidence(ctx: RunContext[InvestigationContext], output: Findings) -> Findings:
         if not ctx.deps.events:
+            logging.getLogger(__name__).warning('Agent output rejected: reason=no_tool_calls step=%d',
+                                                ctx.run_step)
             raise ModelRetry('Use a repository tool before producing final output')
         for claim in output.findings + output.proposed_changes:
             if any(evidence_id not in ctx.deps.evidence for evidence_id in claim.evidence_ids):
+                logging.getLogger(__name__).warning('Agent output rejected: reason=unknown_evidence_id step=%d',
+                                                    ctx.run_step)
                 raise ModelRetry('Cite only evidence IDs returned by read_source')
         return output
 
@@ -172,6 +176,19 @@ def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settin
         logging.getLogger(__name__).warning('%s', detail)
         raise InvestigationFailure(detail) from exc
     except AgentRunError as exc:
+        # Log diagnostic metadata only. Exception messages and validation inputs
+        # may contain repository source, model output, or provider credentials.
+        causes = []
+        cause = exc.__cause__
+        while cause is not None and len(causes) < 4:
+            causes.append(type(cause).__name__)
+            cause = cause.__cause__
+        logging.getLogger(__name__).warning(
+            'Agent execution failed: category=%s causes=%s requests=%d tools=%s evidence=%d',
+            type(exc).__name__, '>'.join(causes) or 'none', usage.requests,
+            ','.join(f'{event.tool}:{event.ok}' for event in context.events) or 'none',
+            len(context.evidence),
+        )
         raise InvestigationFailure('Agent could not produce valid cited findings within its retry budget') from exc
     return InvestigationResult(
         snapshot_id=snapshot_id, commit_sha=sha, question=request.question, model=settings.agent_model,

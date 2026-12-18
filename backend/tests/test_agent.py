@@ -117,8 +117,12 @@ class AgentTests(unittest.TestCase):
             return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {
                 'status': 'insufficient_evidence', 'uncertainties': ['Unknown'],
             })])
-        with self.assertRaises(InvestigationFailure):
-            investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
+        with self.assertLogs('app.agent.runner', level='WARNING') as logs:
+            with self.assertRaises(InvestigationFailure):
+                investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
+        self.assertIn('reason=no_tool_calls', '\n'.join(logs.output))
+        self.assertIn('Agent execution failed: category=', '\n'.join(logs.output))
+        self.assertIn('evidence=0', '\n'.join(logs.output))
 
     def test_search_loop_finalizes_without_evidence(self):
         def respond(messages, info):
