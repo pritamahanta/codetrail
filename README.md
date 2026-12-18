@@ -708,3 +708,48 @@ tests verify access controls, API aliases and static serving; the frontend build
 graph tests, real HTTP/DOM access flow and Compose YAML checks are verified.
 A Docker engine is unavailable in the authoring environment, so the actual image
 build and container startup must be verified locally with the commands above.
+
+## Free-tier hosted demo (combined API and worker)
+
+For a single-instance Render Docker web service, use the Docker Command
+`python -m app.hosted` instead of the image's default API-only command.
+The launcher upgrades Alembic to head before starting Uvicorn and one Celery
+prefork worker. It forwards SIGTERM/SIGINT as a graceful shutdown, terminates
+remaining subprocesses after a bounded grace period, and exits nonzero if a
+required process exits unexpectedly. Do not run a separate migration at the same
+time. This is a single-instance deployment mode, not a migration strategy for
+multiple replicas. The existing separate-service Compose setup is unchanged.
+
+Create a Neon PostgreSQL database in a nearby region and a Render Key Value
+instance in the same Render region as the web service. Use a
+dedicated Redis broker, keep its external access disabled, and choose noeviction
+where available. Configure the Docker web service from the main branch with the
+repository root as its build context, the root Dockerfile, and /health as its
+liveness check. Select Free for both Render resources. No resources are created
+by these instructions.
+
+Set these runtime environment variables in the Render dashboard, not in Git:
+
+- CODETRAIL_DATABASE_URL: Neon's direct, TLS-enabled connection URL, with
+  the scheme changed to postgresql+psycopg:// (retain its query parameters).
+- CODETRAIL_REDIS_URL: Render Key Value's internal connection URL.
+- CODETRAIL_GEMINI_API_KEY: your Gemini key.
+- CODETRAIL_AGENT_MODEL: an accessible Gemini generation model, if overriding
+  the application default.
+- CODETRAIL_WRITE_TOKEN: a newly generated private owner token for writes.
+
+The launcher enforces production mode and requires both connection variables.
+The image provides the frontend directory and the platform specifies PORT.
+The first hosted deployment creates a fresh database schema, not a copy of
+your local snapshots. Index a new repository and generate a saved report before
+sharing its workspace URL. For free-instance behavior see Render's free-tier
+documentation (https://render.com/docs/free).
+
+The API, worker and Node analyzer share CPU and memory. Idle spin-down and
+restarts interrupt work; free Key Value is in-memory only, so queued jobs can
+be lost. Retry incomplete indexing through the application after recovery
+(the existing snapshot lock may need to expire). Ready indexes and reports
+stay in PostgreSQL. Do not expect always-on execution or production reliability.
+Embedding generation remains an explicit CLI operation; structural indexing
+does not automatically generate vectors. Actual hosted indexing, investigation
+quality and resource consumption must be verified before claiming full deployment.
