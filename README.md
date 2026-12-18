@@ -515,7 +515,7 @@ in legacy history or readable with only a report ID.
 The chat API accepts a 32-byte random browser key encoded as 64 lowercase
 hex characters in the `X-CodeTrail-Chat-Key` header. Treat it as a bearer
 credential; never put it in URLs or logs. There is no account login or
-cross-device recovery. The browser UI will persist this key locally.
+cross-device recovery. The browser UI persists this key locally. Clearing site data removes access to those chats.
 - GET /chat-sessions?offset=0&limit=20 lists the browser's saved sessions.
 - PATCH /chat-sessions/{id} with `{"title":"New name"}` renames an owned session.
 - POST /snapshots/{id}/investigations with `new_chat: true` creates a session
@@ -530,7 +530,7 @@ Normal JSON and SSE use the same save path. New chat creation shares the
 existing investigation quotas; merely opening, listing or renaming sessions
 does not call Gemini. Owner API tokens do not bypass browser ownership checks.
 Questions are still independent agent runs, not contextual conversations.
-The older UI still uses public legacy history until the session UI is deployed.
+The session UI starts new chats as local drafts, lists saved chats across snapshots, restores the last selection, and keeps shared repository history read-only. Legacy API clients can still submit shared investigations.
 Once owned sessions exist, do not roll back to an older API that lacks chat
 access checks: that code could expose scoped reports. Schema downgrade is
 blocked once sessions exist.
@@ -589,7 +589,7 @@ The sidebar appearance section provides system, light and dark themes and docume
 Alt+Shift+L / R / K shortcuts for repository navigation, investigation details
 and focusing the question input. Theme preference is stored in the browser.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
-Ready snapshots include a question form. It submits one new investigation,
+New and saved chats for ready snapshots include a question form. It submits one new investigation,
 shows the returned answer and refreshes history. Semantic search is optional and
 only available to the agent when vectors exist; turning it off still uses Gemini
 for generation. The question is whitespace-normalized and limited to 2,000

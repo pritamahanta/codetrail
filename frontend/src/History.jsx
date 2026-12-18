@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api.js';
+import { api, chatApi } from './api.js';
 import Ask from './Ask.jsx';
 import LiveProgress from './LiveProgress.jsx';
 import { initialProgress, reduceProgress } from './investigationStream.js';
@@ -51,7 +51,7 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
   </article>;
 }
 
-export default function History({ snapshotId, ready, writeEnabled, allowSemantic, onRunningChange, inspectorOpen, setInspectorOpen, compactInspector, inspectorToggle, panelWidths, onResizeInspector }) {
+export default function History({ snapshotId, view, chatKey, onSavedReport, onNewChat, canStartChat, ready, writeEnabled, allowSemantic, onRunningChange, inspectorOpen, setInspectorOpen, compactInspector, inspectorToggle, panelWidths, onResizeInspector }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -74,11 +74,19 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   }
 
   useEffect(() => {
+    if (view.mode === 'draft') {
+      setPage({ items: [], has_more: false }); setLoading(false); setError(''); setDetailErrors({});
+      return;
+    }
     const controller = new AbortController();
     setLoading(true); setError(''); setDetailErrors({});
     async function load() {
       try {
-        const result = await api(`/snapshots/${snapshotId}/investigations?offset=${offset}&limit=${HISTORY_PAGE_SIZE}`, { signal: controller.signal });
+        const scoped = view.mode === 'saved';
+        const base = `/snapshots/${snapshotId}/investigations?offset=${offset}&limit=${HISTORY_PAGE_SIZE}`;
+        const fetchHistory = (path) => scoped ? chatApi(path, chatKey, { signal: controller.signal })
+          : api(path, { signal: controller.signal });
+        const result = await fetchHistory(base + (scoped ? `&chat_session_id=${encodeURIComponent(view.id)}` : ''));
         if (controller.signal.aborted) return;
         // Touch visible cached reports so newly loaded details cannot evict them.
         for (const item of result.items) {
@@ -90,8 +98,11 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
           ? current : { id: preferredReport(result.items), tab: 'map', evidenceId: '' });
         const results = await Promise.all(missingReports(result.items, cache.current).map(async (item) => {
           try {
-            const detail = await api(`/investigations/${item.id}`, { signal: controller.signal });
-            if (detail.id !== item.id || detail.snapshot_id !== snapshotId) throw new Error('Report does not match this repository version.');
+            const detail = await fetchHistory(`/investigations/${item.id}`);
+            if (detail.id !== item.id || detail.snapshot_id !== snapshotId
+              || (scoped ? detail.chat_session_id !== view.id : detail.chat_session_id != null)) {
+              throw new Error('Report does not match this conversation.');
+            }
             return { detail };
           } catch (error) { return { id: item.id, error: error.message }; }
         }));
@@ -108,7 +119,7 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
     }
     load();
     return () => controller.abort();
-  }, [snapshotId, offset, revision]);
+  }, [snapshotId, view.mode, view.id, chatKey, offset, revision]);
 
   useEffect(() => {
     if (transcript.current && followBottom.current && (offset === 0 || pendingQuestion)) {
@@ -143,13 +154,14 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
     // Respect the user's collapsed layout when a new answer arrives.
     followBottom.current = true;
     setOffset(0); setRevision((n) => n + 1);
+    onSavedReport(report);
   }
 
   const selectedReport = reports.get(selection.id);
   const selectedItem = page?.items.find((item) => item.id === selection.id);
   const controlsDisabled = loading || !!pendingQuestion;
   const historyControls = <div className="history-controls">
-    <span className="muted small">Shared history · Independent questions</span>
+    <span className="muted small">{view.mode === 'shared' ? 'Shared history' : view.mode === 'draft' ? 'New chat' : view.title} · Independent questions</span>
     <nav className="history-actions" aria-label="Investigation history" aria-busy={loading}>
       {page && (page.has_more || offset > 0) && <>
         <button className="history-action" type="button" disabled={!page.has_more || controlsDisabled}
@@ -159,7 +171,7 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
           onClick={() => changePage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer</button>
       </>}
       <button className="history-action history-refresh" type="button" aria-label="Refresh history" title="Refresh history"
-        disabled={controlsDisabled} onClick={() => setRevision((n) => n + 1)}>↻</button>
+        disabled={controlsDisabled || view.mode === 'draft'} onClick={() => setRevision((n) => n + 1)}>↻</button>
     </nav>
   </div>;
   return <div className={`investigation-layout ${inspectorOpen ? '' : 'inspector-closed'}`}>
@@ -173,8 +185,8 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         {loading && !page && <p role="status" className="muted">Loading investigations…</p>}
         {page?.items.length === 0 && !pendingQuestion && <div className="thread-empty">
           <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
-          <h2>{ready ? 'What would you like to understand?' : 'Preparing the repository'}</h2>
-          <p className="muted">{ready ? 'Choose a suggested question or ask about a feature, module, or import relationship.' : 'Questions become available after source analysis finishes.'}</p>
+          <h2>{view.mode === 'shared' ? 'No shared investigations yet' : ready ? 'What would you like to understand?' : 'Preparing the repository'}</h2>
+          <p className="muted">{view.mode === 'shared' ? 'Start a new chat to investigate this repository.' : ready ? 'Choose a suggested question or ask about a feature, module, or import relationship.' : 'Questions become available after source analysis finishes.'}</p>
         </div>}
         {chronologicalReports(page?.items || []).map((item) => <QuestionAnswer key={item.id} item={item} report={reports.get(item.id)}
           selected={selection.id === item.id && inspectorOpen} detailError={detailErrors[item.id]} onSelect={selectReport} />)}
@@ -184,12 +196,13 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
             <div className="answer-content"><strong>CodeTrail</strong><LiveProgress progress={progress} /></div></div>
         </article>}
       </div>
-      {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
+      {writeEnabled && view.mode !== 'shared' ? <Ask snapshotId={snapshotId} view={view} chatKey={chatKey} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
         showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange} historyControls={historyControls}
         onProgress={(name, payload) => setProgress((current) => reduceProgress(current, name, payload))}
         onPendingChange={(value) => { if (value) { followBottom.current = true; } setProgress(initialProgress()); setPendingQuestion(value); }} />
         : <div className="read-only-composer muted small">{historyControls}
-          <p>Read-only workspace. Owner access is required to ask a new question.</p></div>}
+          <p>{view.mode === 'shared' ? 'Shared repository history is read-only here.' : 'Chat submission is unavailable.'}</p>
+          {view.mode === 'shared' && canStartChat && <button className="secondary" type="button" onClick={onNewChat}>Start a new chat</button>}</div>}
     </section>
     {!compactInspector && <PanelRail side="right" open={inspectorOpen} toggleRef={inspectorToggle}
       onToggle={() => setInspectorOpen((value) => !value)}

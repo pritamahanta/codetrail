@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { streamInvestigation } from './api.js';
+import { chatPayload, checkChatResult } from './chatSessions.js';
 
 const examples = [
   'Which files contain the main application logic?',
@@ -7,7 +8,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, onProgress, showExamples, historyControls }) {
+export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, onProgress, showExamples, historyControls }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -26,9 +27,10 @@ export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunni
     setRunning(true); onRunningChange(true); onPendingChange(text); setError('');
     try {
       const report = await streamInvestigation(snapshotId, {
-        question: text, use_semantic: allowSemantic && semantic,
-      }, { signal: controller.current.signal, onProgress });
+        question: text, use_semantic: allowSemantic && semantic, ...chatPayload(view),
+      }, { signal: controller.current.signal, onProgress, chatKey });
       if (controller.current.signal.aborted) return;
+      checkChatResult(view, report);
       onSaved(report);
       setQuestion('');
     } catch (error) {
@@ -66,8 +68,8 @@ export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunni
     </div>
     {historyControls}
     <p className="muted small" id="question-help">{ready
-      ? 'Questions and reports are public. Do not include private information. Enter to send · Shift+Enter for newline.'
+      ? 'Chats are saved in this browser’s workspace. Questions are independent; avoid sensitive information. Enter to send · Shift+Enter for newline.'
       : 'Wait for repository analysis to finish before asking a question.'}</p>
-    {error && <div role="alert" className="error">{error}<p className="small">Refresh history before retrying if the response was lost. A repeated submission starts another investigation.</p></div>}
+    {error && <div role="alert" className="error">{error}<p className="small">Refresh saved chats and history before retrying if the response was lost. A repeated submission starts another investigation.</p></div>}
   </form>;
 }

@@ -1,5 +1,6 @@
 import { RECENT_VERSION_LIMIT } from './workspace.js';
 import { readInvestigationStream, validateReport } from './investigationStream.js';
+import { CHAT_KEY_HEADER } from './chatSessions.js';
 
 let ownerToken = '';
 export function setOwnerToken(value) { ownerToken = value; }
@@ -39,10 +40,19 @@ export async function api(path, { signal, timeoutMs = 15000, ...options } = {}) 
   return readJson(await request(path, { ...options, signal, timeout: AbortSignal.timeout(timeoutMs) }));
 }
 
-export async function streamInvestigation(snapshotId, body, { signal, onProgress, timeoutMs = 120000 } = {}) {
+export function chatApi(path, chatKey, options = {}) {
+  if (!chatKey) throw new Error('Saved chats require a browser chat key.');
+  const headers = new Headers(options.headers);
+  headers.set(CHAT_KEY_HEADER, chatKey);
+  return api(path, { ...options, headers });
+}
+
+export async function streamInvestigation(snapshotId, body, { signal, onProgress, chatKey, timeoutMs = 120000 } = {}) {
   const timeout = AbortSignal.timeout(timeoutMs);
+  const headers = { Accept: 'text/event-stream' };
+  if (chatKey) headers[CHAT_KEY_HEADER] = chatKey;
   const response = await request(`/snapshots/${snapshotId}/investigations`, {
-    method: 'POST', body: JSON.stringify(body), headers: { Accept: 'text/event-stream' }, signal, timeout,
+    method: 'POST', body: JSON.stringify(body), headers, signal, timeout,
   });
   if (!response.ok) return readJson(response);
   // During a rolling deploy an older API may return JSON to the same POST.

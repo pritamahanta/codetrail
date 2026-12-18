@@ -397,3 +397,33 @@ pre.source-code { padding: 7px 0; white-space: pre; background: var(--source-sur
 .progress-tool-mark.completed { color: var(--success-text); }
 .progress-tool-mark.failed { color: var(--error-text); }
 .progress-tool-detail { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Browser-owned chats are separate from repository version history. */
+.saved-chats { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.new-chat-button { display: flex; justify-content: flex-start; align-items: center; gap: 8px; font-size: 13px; }
+.saved-chats-heading,.saved-chat-pages { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.chat-list { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.chat-list-item { display: flex; align-items: center; gap: 2px; border: 1px solid transparent; border-radius: 7px; min-width: 0; }
+.chat-list-item.current,.shared-history-link.current,.draft-chat { background: var(--selected-surface); color: var(--selected-text); border: 1px solid var(--accent-border); border-radius: 7px; }
+.chat-list-item:hover:not(.current) { background: var(--hover-surface); }
+button.chat-open,button.chat-rename,button.shared-history-link { background: transparent; color: var(--secondary-text); border: 0; text-align: left; border-radius: 6px; }
+button.chat-open { display: flex; align-items: center; flex: 1; min-width: 0; gap: 7px; padding: 8px 5px; }
+.chat-row-icon { color: var(--muted); flex-shrink: 0; width: 12px; height: 10px; border: 1px solid currentColor; border-radius: 3px; position: relative; }
+.chat-row-icon::after { content: ""; position: absolute; bottom: -3px; left: 2px; width: 3px; height: 3px;
+  border-left: 1px solid currentColor; transform: skewY(-35deg); }
+.chat-row-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.chat-row-text strong,.chat-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row-text strong { font-size: 12px; font-weight: 600; }
+.chat-row-text small { font-size: 10px; color: var(--muted); }
+button.chat-rename { flex-shrink: 0; font-size: 15px; padding: 5px; color: var(--muted); }
+button.chat-rename:hover:not(:disabled),button.shared-history-link:hover:not(:disabled) { color: var(--primary); background: var(--accent-subtle); }
+button.shared-history-link { font-size: 12px; padding: 8px 6px; width: 100%; }
+.draft-chat { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 8px; }
+.rename-chat { display: grid; gap: 5px; padding: 4px; width: 100%; min-width: 0; }
+.rename-chat input { font-size: 12px; }
+.rename-actions { display: flex; gap: 4px; }
+.rename-actions button { padding: 5px 8px; font-size: 11px; }
+.history-controls > span { overflow-wrap: anywhere; min-width: 0; }
+.read-only-composer > button { margin-top: 8px; }
+
+.chat-storage-note { font-size: 11px; line-height: 1.4; }

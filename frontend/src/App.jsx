@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
+import { api, chatApi, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
+import ChatSidebar from './ChatSidebar.jsx';
+import { browserChatIdentity, rememberedChatView, rememberChatView } from './chatSessions.js';
+import { useChatSessions } from './useChatSessions.js';
 import AppearanceMenu from './AppearanceMenu.jsx';
 import { useTheme } from './useTheme.js';
 import { workspaceShortcut } from './appearance.js';
@@ -17,6 +20,9 @@ export default function App() {
   const [url, setUrl] = useState('');
   const [snapshotInput, setSnapshotInput] = useState(rememberedSnapshot);
   const [activeId, setActiveId] = useState(rememberedSnapshot);
+  const [identity] = useState(browserChatIdentity);
+  const [view, setView] = useState(() => rememberedChatView(rememberedSnapshot()));
+  const chats = useChatSessions(identity.key);
   const [recent, setRecent] = useState(rememberedVersions);
   const [loaded, setLoaded] = useState(null);
   const snapshot = loaded?.snapshot.id === activeId ? loaded.snapshot : null;
@@ -40,6 +46,10 @@ export default function App() {
     Number(!compactSidebar) + Number(!!snapshot && !compactInspector));
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
+  const canStartChat = !!snapshot && writeEnabled && chats.ready;
+  const currentChat = chats.items.find((item) => item.id === view.id);
+  const displayView = currentChat ? { ...view, title: currentChat.title } : view;
+  useEffect(() => { if (activeId) rememberChatView(activeId, view); }, [activeId, view]);
 
   const toggleRepositories = useCallback(() => {
     if (sidebarOpen && document.getElementById('repository-sidebar')?.contains(document.activeElement)) sidebarToggle.current?.focus();
@@ -103,11 +113,19 @@ export default function App() {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [activeId, revision]);
 
-  function openVersion(id) {
+  function switchView(mode, chat = null) {
+    setView((previous) => ({ mode, id: chat?.id || '', title: chat?.title || '', key: previous.key + 1 }));
+    setCompactSidebarOpen(false);
+  }
+
+  function openVersion(id, mode = writeEnabled ? 'draft' : 'shared', chat = null) {
     if (!id) return;
+    switchView(mode, chat);
     setSnapshotInput(id);
-    setActiveId(id);
-    setRevision((n) => n + 1);
+    if (id !== activeId || !snapshot) {
+      setActiveId(id);
+      setRevision((n) => n + 1);
+    }
     setCompactSidebarOpen(false);
     if (window.matchMedia('(max-width: 760px)').matches) {
       sidebarToggle.current?.focus();
@@ -148,7 +166,38 @@ export default function App() {
 
   function openDemo() {
     if (locked || !config?.demo_snapshot_id) return;
-    openVersion(config.demo_snapshot_id);
+    openVersion(config.demo_snapshot_id, 'shared');
+  }
+
+  function startChat() {
+    if (!canStartChat || locked) return;
+    switchView('draft');
+    requestAnimationFrame(() => document.getElementById('question')?.focus());
+  }
+
+  function openChat(chat) {
+    if (locked) return;
+    openVersion(chat.snapshot_id, 'saved', chat);
+  }
+
+  function reportSaved(report) {
+    setView((previous) => previous.mode === 'draft' ? {
+      ...previous, mode: 'saved', id: report.chat_session_id,
+      title: report.question.length <= 120 ? report.question : report.question.slice(0, 119) + '…',
+    } : previous);
+    chats.refresh(true);
+  }
+
+  async function renameChat(chat, title) {
+    if (locked || !writeEnabled) return;
+    setBusy('rename');
+    try {
+      const renamed = await chatApi(`/chat-sessions/${chat.id}`, identity.key, {
+        method: 'PATCH', body: JSON.stringify({ title }),
+      });
+      setView((previous) => previous.id === renamed.id ? { ...previous, title: renamed.title } : previous);
+      chats.refresh();
+    } finally { setBusy(''); }
   }
 
   return <div className="app-shell">
@@ -176,6 +225,9 @@ export default function App() {
             <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
           </div>
         </div>}
+        <ChatSidebar chats={chats} activeId={activeId} view={displayView} recent={recent}
+          canStart={canStartChat} canRename={writeEnabled} locked={locked} identityError={identity.error}
+          onNew={startChat} onOpen={openChat} onShared={() => { if (!locked) switchView('shared'); }} onRename={renameChat} />
         <div className="sidebar-main">
           <h2 className="sidebar-heading">Repositories</h2>
           {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
@@ -189,7 +241,7 @@ export default function App() {
           {config?.demo_snapshot_id && <button type="button" className="secondary demo-button" disabled={locked} onClick={openDemo}>
             Explore demo <span aria-hidden="true">↗</span>
           </button>}
-          {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Repositories and saved investigations are public. TypeScript (.ts) only.</p>}
+          {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Source and shared history are public. TypeScript (.ts) only.</p>}
           <div className="recent-heading"><h2 className="sidebar-heading">Recent versions</h2>
             <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
           <nav aria-label="Recently opened repository versions" className="recent-list">
@@ -217,7 +269,7 @@ export default function App() {
           </details>}
           {['owner', 'public'].includes(config?.write_access) && <details>
             <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
-            <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables new analyses and investigations. Saved results are public.'}</p>
+            <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership remains browser-scoped.'}</p>
             <form onSubmit={(event) => {
               event.preventDefault();
               const value = tokenInput.trim();
@@ -266,7 +318,9 @@ export default function App() {
         </div>}
         {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
         {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
-        {snapshot && <History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy}
+        {snapshot && <History key={`${snapshot.id}:${view.key}`} snapshotId={snapshot.id} view={displayView} chatKey={identity.key}
+          onSavedReport={reportSaved} onNewChat={startChat} canStartChat={canStartChat && !locked}
+          ready={snapshot.status === 'ready' && !busy && chats.ready}
           writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating}
           inspectorOpen={inspectorOpen} setInspectorOpen={setInspectorOpen} compactInspector={compactInspector}
           inspectorToggle={inspectorToggle} panelWidths={panelWidths} onResizeInspector={(value) => resizePanel('right', value)} />}
