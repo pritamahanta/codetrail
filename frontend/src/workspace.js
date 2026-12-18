@@ -25,3 +25,8 @@ export function chronologicalReports(items) {
 export function missingReports(items, cache) {
   return items.filter((item) => !cache.has(item.id));
 }
+
+// Invalid or missing stored layout preferences fall back to an open desktop panel.
+export function panelPreference(value) {
+  return value !== 'closed';
+}

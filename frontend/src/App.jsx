@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
+import { usePanelVisibility } from './usePanelVisibility.js';
 import { canWrite, mergeRecentVersions } from './workspace.js';
 
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
@@ -23,7 +24,9 @@ export default function App() {
   const [ownerSet, setOwnerSet] = useState(false);
   const [config, setConfig] = useState(null);
   const [configError, setConfigError] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(!rememberedSnapshot());
+  const [sidebarOpen, setSidebarOpen, , setCompactSidebarOpen] = usePanelVisibility('repositories', '(max-width: 760px)', !activeId);
+  const [inspectorOpen, setInspectorOpen, compactInspector] = usePanelVisibility('details', '(max-width: 1100px)');
+  const sidebarToggle = useRef(null);
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
 
@@ -63,7 +66,10 @@ export default function App() {
     setSnapshotInput(id);
     setActiveId(id);
     setRevision((n) => n + 1);
-    setSidebarOpen(false);
+    setCompactSidebarOpen(false);
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      sidebarToggle.current?.focus();
+    }
     setNotice('');
   }
 
@@ -106,8 +112,11 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="secondary sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
-          onClick={() => setSidebarOpen((value) => !value)}>☰ <span>Workspace</span></button>
+        <button type="button" className="secondary panel-toggle sidebar-toggle" ref={sidebarToggle}
+          aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
+          title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
+          aria-label={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
+          onClick={() => setSidebarOpen((value) => !value)}><span className="panel-icon" aria-hidden="true" /></button>
         <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark">{'{ }'}</span>CodeTrail</a>
       </div>
       {snapshot && <div className="topbar-repo">
@@ -120,8 +129,8 @@ export default function App() {
       <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
     </header>
 
-    <div className={`workspace ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <aside id="repository-sidebar" className="connection">
+    <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+      <aside id="repository-sidebar" className="connection" aria-label="Repositories" hidden={!sidebarOpen}>
         <div className="sidebar-main">
           <h2 className="sidebar-heading">Repositories</h2>
           {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
@@ -201,12 +210,13 @@ export default function App() {
           <h1>Explore a codebase.</h1>
           <p>Ask questions about a public TypeScript repository. Follow the evidence from each answer into its source and imports.</p>
           {config?.demo_snapshot_id && <button onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
-          {!sidebarOpen && <button className="secondary mobile-open" onClick={() => setSidebarOpen(true)}>Open repositories</button>}
+          {!sidebarOpen && <button className="secondary" onClick={() => setSidebarOpen(true)}>Open repositories</button>}
         </div>}
         {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
         {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
         {snapshot && <History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy}
-          writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating} />}
+          writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating}
+          inspectorOpen={inspectorOpen} setInspectorOpen={setInspectorOpen} compactInspector={compactInspector} />}
       </main>
     </div>
   </div>;

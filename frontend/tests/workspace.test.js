@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canWrite, preferredReport, chronologicalReports, mergeRecentVersions, missingReports, RECENT_VERSION_LIMIT } from '../src/workspace.js';
+import { canWrite, preferredReport, chronologicalReports, mergeRecentVersions, missingReports, RECENT_VERSION_LIMIT, panelPreference } from '../src/workspace.js';
 
 test('public visitors cannot start protected work from the UI', () => {
   assert.equal(canWrite(null, true), false);
@@ -37,4 +37,11 @@ test('transcript is chronological without mutating the API page', () => {
 test('cached details are not requested again', () => {
   const items = [{ id: 'a' }, { id: 'b' }];
   assert.deepEqual(missingReports(items, new Map([['a', {}]])), [items[1]]);
+});
+
+test('missing or malformed panel preferences default to open on desktop', () => {
+  assert.equal(panelPreference(null), true);
+  assert.equal(panelPreference('open'), true);
+  assert.equal(panelPreference('unexpected'), true);
+  assert.equal(panelPreference('closed'), false);
 });

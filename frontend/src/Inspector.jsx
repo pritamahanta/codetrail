@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import CodeMap from './CodeMap.jsx';
 
-export default function Inspector({ report, item, tab, evidenceId, detailError, onTab }) {
-  const [mapVisited, setMapVisited] = useState(tab === 'map');
-  useEffect(() => { if (tab === 'map') setMapVisited(true); }, [tab]);
+export default function Inspector({ report, item, tab, evidenceId, detailError, onTab, visible, onClose }) {
+  const [mapVisited, setMapVisited] = useState(Boolean(report && visible && tab === 'map'));
+  useEffect(() => { if (report && visible && tab === 'map') setMapVisited(true); }, [report, visible, tab]);
   useEffect(() => {
-    if (tab !== 'sources' || !evidenceId || !report) return;
+    if (!visible || tab !== 'sources' || !evidenceId || !report) return;
     const element = document.getElementById(`evidence-${evidenceId}`);
     if (element) {
       element.open = true;
       element.scrollIntoView({ block: 'nearest' });
     }
-  }, [tab, evidenceId, report]);
+  }, [visible, tab, evidenceId, report]);
 
   return <>
     <header className="inspector-header">
-      <h2>Investigation details</h2>
+      <div className="inspector-heading"><h2>Investigation details</h2>
+        <button className="secondary panel-toggle inspector-close" type="button" aria-label="Close details"
+          title="Close details" onClick={onClose}><span aria-hidden="true">×</span></button></div>
       {item && <p className="selected-question" title={item.question}>{item.question}</p>}
       <nav className="inspector-tabs" aria-label="Investigation details">
         {[['map', 'Map'], ['sources', 'Sources'], ['activity', 'Activity']].map(([id, label]) =>
@@ -27,7 +29,7 @@ export default function Inspector({ report, item, tab, evidenceId, detailError, 
       {!item && <p className="muted">Select an investigation to explore its code map and source evidence.</p>}
       {item && !report && <p className={detailError ? 'error' : 'muted'} role={detailError ? 'alert' : 'status'}>{detailError || 'Loading investigation details…'}</p>}
       {report && <>
-        {(mapVisited || tab === 'map') && <div hidden={tab !== 'map'}><CodeMap snapshotId={report.snapshot_id}
+        {(mapVisited || (visible && tab === 'map')) && <div hidden={tab !== 'map'}><CodeMap snapshotId={report.snapshot_id}
           commitSha={report.commit_sha} evidence={report.evidence} onEvidenceSelect={(id) => onTab('sources', id)} /></div>}
         <section hidden={tab !== 'sources'} aria-label="Source evidence">
           {!report.evidence.length && <p className="muted">No source evidence was collected.</p>}

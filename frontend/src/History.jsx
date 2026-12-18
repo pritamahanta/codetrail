@@ -43,7 +43,7 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
   </article>;
 }
 
-export default function History({ snapshotId, ready, writeEnabled, allowSemantic, onRunningChange }) {
+export default function History({ snapshotId, ready, writeEnabled, allowSemantic, onRunningChange, inspectorOpen, setInspectorOpen, compactInspector }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -53,10 +53,10 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   const [reports, setReports] = useState(() => new Map());
   const [selection, setSelection] = useState({ id: '', tab: 'map', evidenceId: '' });
   const [pendingQuestion, setPendingQuestion] = useState('');
-  const [inspectorOpen, setInspectorOpen] = useState(true);
   const cache = useRef(new Map());
   const transcript = useRef(null);
   const inspector = useRef(null);
+  const inspectorToggle = useRef(null);
   const followBottom = useRef(true);
 
   function cacheReport(report) {
@@ -117,7 +117,7 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   function selectReport(id, tab = 'map', evidenceId = '') {
     setSelection({ id, tab, evidenceId });
     setInspectorOpen(true);
-    if (window.matchMedia('(max-width: 1100px)').matches) {
+    if (compactInspector) {
       requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     }
   }
@@ -132,7 +132,7 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
       has_more: offset !== 0 || !!current?.has_more || (current?.items.length || 0) >= HISTORY_PAGE_SIZE,
     }));
     setSelection({ id: report.id, tab: 'map', evidenceId: '' });
-    setInspectorOpen(true);
+    // Respect the user's collapsed layout when a new answer arrives.
     followBottom.current = true;
     setOffset(0); setRevision((n) => n + 1);
   }
@@ -145,8 +145,12 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         <div><h1>Investigations</h1><p className="muted small">Shared history · each question is investigated independently</p></div>
         <div className="chat-header-actions">
           <button className="secondary" type="button" disabled={loading || !!pendingQuestion} onClick={() => setRevision((n) => n + 1)}>Refresh</button>
-          <button className="secondary" type="button" aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
-            onClick={() => setInspectorOpen((value) => !value)}>{inspectorOpen ? 'Hide details' : 'Show details'}</button>
+          <button className="secondary panel-toggle" type="button" ref={inspectorToggle} aria-expanded={inspectorOpen}
+            aria-controls="investigation-inspector"
+            onClick={() => {
+              setInspectorOpen(!inspectorOpen);
+              if (!inspectorOpen && compactInspector) requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start' }));
+            }}><span className="panel-icon right" aria-hidden="true" />{inspectorOpen ? 'Hide details' : 'Show details'}</button>
         </div>
       </header>
       <div className="chat-thread" ref={transcript} onScroll={(event) => {
@@ -178,9 +182,10 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         onPendingChange={(value) => { if (value) { followBottom.current = true; } setPendingQuestion(value); }} />
         : <div className="read-only-composer muted small">Read-only workspace. Owner access is required to ask a new question.</div>}
     </section>
-    <aside className="inspector-panel" id="investigation-inspector" ref={inspector} hidden={!inspectorOpen}>
+    <aside className="inspector-panel" id="investigation-inspector" ref={inspector} aria-label="Investigation details" hidden={!inspectorOpen}>
       <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} tab={selection.tab}
-        evidenceId={selection.evidenceId} detailError={detailErrors[selection.id]}
+        evidenceId={selection.evidenceId} detailError={detailErrors[selection.id]} visible={inspectorOpen}
+        onClose={() => { setInspectorOpen(false); inspectorToggle.current?.focus(); }}
         onTab={(tab, evidenceId = '') => setSelection((current) => ({ ...current, tab, evidenceId }))} />
     </aside>
   </div>;
