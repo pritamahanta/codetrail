@@ -552,7 +552,10 @@ numbers when the content matches the recorded range. Exact inline code paths
 and contained line references link only to source windows cited by the claim.
 The code map supports bounded zoom, background dragging, keyboard navigation
 and a fit control without re-fetching import relationships.
-The appearance menu provides system, light and dark themes and documents
+The full-height workspace keeps branding, the active commit/status, API documentation
+and settings in the repository sidebar instead of a separate top navigation bar.
+Compact layouts retain edge toggles so the panels remain accessible when closed.
+The sidebar appearance section provides system, light and dark themes and documents
 Alt+Shift+L / R / K shortcuts for repository navigation, investigation details
 and focusing the question input. Theme preference is stored in the browser.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.

@@ -44,7 +44,9 @@ export default function App() {
   const toggleRepositories = useCallback(() => {
     if (sidebarOpen && document.getElementById('repository-sidebar')?.contains(document.activeElement)) sidebarToggle.current?.focus();
     setSidebarOpen(!sidebarOpen);
-  }, [sidebarOpen, setSidebarOpen]);
+    if (!sidebarOpen && compactSidebar) requestAnimationFrame(() =>
+      document.getElementById('repository-sidebar')?.scrollIntoView({ block: 'start' }));
+  }, [sidebarOpen, setSidebarOpen, compactSidebar]);
 
   const toggleDetails = useCallback(() => {
     if (inspectorOpen && document.getElementById('investigation-inspector')?.contains(document.activeElement)) inspectorToggle.current?.focus();
@@ -150,35 +152,30 @@ export default function App() {
   }
 
   return <div className="app-shell">
-    <header className="topbar">
-      <div className="topbar-left">
-        {compactSidebar && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={sidebarToggle}
-          aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
-          title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
-          aria-label={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
-          onClick={toggleRepositories}><span className="panel-icon" aria-hidden="true" /></button>}
-        <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark">{'{ }'}</span>CodeTrail</a>
-      </div>
-      {snapshot && <div className="topbar-repo">
-        <a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer">
-          {repository.owner}/{repository.name}
-        </a>
-        <span className="commit-label">{snapshot.commit_sha.slice(0, 7)}</span>
-        <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
-      </div>}
-      <div className="topbar-right">
-        <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
-        {snapshot && compactInspector && <button type="button" className="secondary panel-toggle sidebar-toggle" ref={inspectorToggle}
-          aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
-          title={inspectorOpen ? 'Hide details' : 'Show details'} aria-label={inspectorOpen ? 'Hide details' : 'Show details'}
-          onClick={toggleDetails}><span className="panel-icon right" aria-hidden="true" /></button>}
-        <AppearanceMenu theme={theme} onThemeChange={setTheme} />
-      </div>
-    </header>
+    {compactSidebar && <button type="button" className="secondary compact-panel-toggle side-left" ref={sidebarToggle}
+      aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
+      title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
+      aria-label={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
+      onClick={toggleRepositories}><span className={`rail-chevron ${sidebarOpen ? 'points-left' : 'points-right'}`} aria-hidden="true" /></button>}
+    {snapshot && compactInspector && <button type="button" className="secondary compact-panel-toggle side-right" ref={inspectorToggle}
+      aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
+      title={inspectorOpen ? 'Hide details' : 'Show details'} aria-label={inspectorOpen ? 'Hide details' : 'Show details'}
+      onClick={toggleDetails}><span className={`rail-chevron ${inspectorOpen ? 'points-right' : 'points-left'}`} aria-hidden="true" /></button>}
 
     <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
       style={{ '--left-width': `${panelWidths.left}px`, '--right-width': `${panelWidths.right}px`, '--rail-size': `${DIVIDER_SIZE}px` }}>
       <aside id="repository-sidebar" className="connection" aria-label="Repositories" hidden={!sidebarOpen}>
+        <div className="sidebar-brand">
+          <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeTrail</a>
+        </div>
+        {snapshot && <div className="current-version">
+          <a className="current-repository-link" href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`}
+            target="_blank" rel="noreferrer" title="Open this commit on GitHub">{repository.owner}/{repository.name} <span aria-hidden="true">↗</span></a>
+          <div className="current-version-meta">
+            <span className="commit-label" title={snapshot.commit_sha}>{snapshot.commit_sha.slice(0, 7)}</span>
+            <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
+          </div>
+        </div>}
         <div className="sidebar-main">
           <h2 className="sidebar-heading">Repositories</h2>
           {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
@@ -238,6 +235,9 @@ export default function App() {
             }}>Clear token</button>}
           </details>}
           {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
+          <AppearanceMenu theme={theme} onThemeChange={setTheme} />
+          <a className="sidebar-docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'}
+            target="_blank" rel="noreferrer"><span aria-hidden="true" className="sidebar-docs-icon">{'{ }'}</span>API documentation <span className="external-arrow" aria-hidden="true">↗</span></a>
         </div>
       </aside>
       {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
@@ -262,7 +262,7 @@ export default function App() {
           <h1>Explore a codebase.</h1>
           <p>Ask questions about a public TypeScript repository. Follow the evidence from each answer into its source and imports.</p>
           {config?.demo_snapshot_id && <button onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
-          {!sidebarOpen && <button className="secondary" onClick={() => setSidebarOpen(true)}>Open repositories</button>}
+          {!sidebarOpen && <button className="secondary" onClick={toggleRepositories}>Open repositories</button>}
         </div>}
         {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
         {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}

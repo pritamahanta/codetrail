@@ -18,9 +18,9 @@ export default function AppearanceMenu({ theme, onThemeChange }) {
     }
   }}>
     <summary aria-label="Appearance and keyboard shortcuts" title="Appearance and keyboard shortcuts">
-      <span aria-hidden="true">⚙</span>
+      <span className="appearance-icon" aria-hidden="true">⚙</span><span>Appearance & shortcuts</span>
     </summary>
-    <div className="appearance-popover">
+    <div className="appearance-options">
       <label htmlFor="appearance-theme">Color theme</label>
       <select id="appearance-theme" value={theme} onChange={(event) => onThemeChange(event.target.value)}>
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
