@@ -272,7 +272,8 @@ button.rail-toggle.secondary:hover, button.rail-toggle.secondary:focus-visible {
 .composer-footer details { min-width: 0; }
 .checkbox { display: flex; align-items: flex-start; gap: 6px; font-weight: 400; }
 .checkbox input { width: auto; }
-.ask-submit { flex-shrink: 0; border-radius: 10px; }
+.ask-submit { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 12px; }
+.ask-submit .progress-spinner { border-color: currentColor; border-top-color: transparent; }
 .suggestions { display: flex; gap: 6px; flex-wrap: wrap; }
 .suggestions button { font-size: 12px; font-weight: 500; text-align: left; padding: 8px 10px; border-radius: 9px; }
 .inspector-panel { background: var(--inspector-surface); min-width: 0; overflow-y: auto; }

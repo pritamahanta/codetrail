@@ -60,7 +60,14 @@ export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, o
           <label className="checkbox"><input type="checkbox" checked={semantic} disabled={!ready || running}
             onChange={(event) => setSemantic(event.target.checked)} />Use semantic search when embeddings are available</label>
         </details> : <span className="muted small">Keyword search</span>}
-        <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Send ↑'}</button>
+        <button type="submit" className="ask-submit" disabled={!ready || running}
+          aria-label={running ? 'Investigating…' : 'Send question'} title={running ? 'Investigating…' : 'Send question'}>
+          {running ? <span className="progress-spinner" aria-hidden="true" /> :
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>}
+        </button>
       </div>
     </div>
     {showExamples && <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
