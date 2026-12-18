@@ -504,10 +504,10 @@ quality remain separate checks.
 ## Local frontend
 
 The React workspace connects a public repository, opens its current default-branch
-snapshot, or reopens an existing snapshot UUID. Indexing starts only when you
-click Start indexing; the existing Redis/Celery worker must be running. Pending
+snapshot, or reopens an existing snapshot UUID. Analyze repository queues indexing
+when needed; the existing Redis/Celery worker must be running. Pending
 and indexing snapshots refresh every three seconds until ready/failed. Failed
-requests stop polling and show an error; Refresh snapshot retries the read.
+requests stop polling and show an error; Refresh retries the read.
 
 Run FastAPI on 127.0.0.1:8000, then in another terminal from the repository root:
 
@@ -520,16 +520,20 @@ npm run dev
 Open http://127.0.0.1:5173. The Vite server forwards /api requests to FastAPI,
 removing the /api prefix. No API key is configured in browser code, and no CORS
 change is needed for this local proxy. Node.js 22.12+ is required by this setup.
-The last successfully opened snapshot UUID is remembered in browser localStorage;
-it is only a convenience and does not create or identify a user account.
+The sidebar remembers the last opened snapshot and up to 12 recent versions in
+browser localStorage. These are local conveniences, not user accounts or a global
+repository list. Owner tokens are held in memory only.
 
-History supports page navigation, manual refresh, and reopening saved reports.
-Reports show findings, proposed changes, uncertainties, source windows, exact
-commit links, and saved tool activity. Evidence labels jump to and open their
-source windows. API/model text is rendered as plain text, not HTML or Markdown.
+The center panel shows a chat-style, chronological page of up to six saved
+questions and answers, with older/newer navigation and manual refresh. The right
+inspector shows the selected report’s import map, cited source windows, and tool
+activity in separate tabs. Citation buttons open the relevant source window.
+Report details are cached in memory (up to 30); only the selected map loads import
+relationships. On narrow screens the inspector sits below the transcript.
+API/model text is rendered as plain text, not HTML or Markdown.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
 Ready snapshots include a question form. It submits one new investigation,
-refreshes history and opens the saved report. Semantic search is optional and
+shows the returned answer and refreshes history. Semantic search is optional and
 only available to the agent when vectors exist; turning it off still uses Gemini
 for generation. The question is whitespace-normalized and limited to 2,000
 characters. Questions are independent runs, not a conversation with shared memory.

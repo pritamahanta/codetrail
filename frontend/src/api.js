@@ -1,3 +1,5 @@
+import { RECENT_VERSION_LIMIT } from './workspace.js';
+
 let ownerToken = '';
 export function setOwnerToken(value) { ownerToken = value; }
 
@@ -34,12 +36,26 @@ export const post = (path, body, options = {}) => api(path, {
 });
 
 const storageKey = 'codetrail.snapshot';
+const recentKey = 'codetrail.recentVersions';
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function rememberedSnapshot() {
   try {
     const shared = new URLSearchParams(window.location.search).get('snapshot');
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shared || '')) return shared;
+    if (uuidPattern.test(shared || '')) return shared;
   } catch { /* URL access is optional. */ }
   try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
+}
+
+export function rememberedVersions() {
+  try {
+    const value = JSON.parse(localStorage.getItem(recentKey) || '[]');
+    return Array.isArray(value) ? value.filter((item) => item && uuidPattern.test(item.id)
+      && typeof item.label === 'string' && typeof item.sha === 'string').slice(0, RECENT_VERSION_LIMIT) : [];
+  } catch { return []; }
+}
+
+export function storeVersions(versions) {
+  try { localStorage.setItem(recentKey, JSON.stringify(versions)); } catch { /* optional storage */ }
 }
 export function rememberSnapshot(id) {
   try { localStorage.setItem(storageKey, id); } catch { /* Storage is optional. */ }

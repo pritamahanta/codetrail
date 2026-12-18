@@ -7,7 +7,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange }) {
+export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, showExamples }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -23,38 +23,46 @@ export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunni
     if (text.length < 3) { setError('Enter a question with at least three characters.'); return; }
     pending.current = true;
     controller.current = new AbortController();
-    setRunning(true); onRunningChange(true); setError('');
+    setRunning(true); onRunningChange(true); onPendingChange(text); setError('');
     try {
       const report = await post(`/snapshots/${snapshotId}/investigations`, {
         question: text, use_semantic: allowSemantic && semantic,
       }, { timeoutMs: 120000, signal: controller.current.signal });
       onSaved(report);
+      setQuestion('');
     } catch (error) {
       if (!controller.current.signal.aborted) setError(error.message);
     } finally {
       pending.current = false;
-      setRunning(false); onRunningChange(false);
+      setRunning(false); onRunningChange(false); onPendingChange('');
     }
   }
 
-  return <form className="ask" onSubmit={submit} aria-busy={running}>
-    <label htmlFor="question">Ask about this repository</label>
-    <textarea id="question" rows={3} maxLength={2000} required disabled={!ready || running}
-      placeholder="How does a feature work, and where is it implemented?"
-      value={question} onChange={(event) => setQuestion(event.target.value)} aria-describedby="question-help" />
-    <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
+  return <form className="composer ask" onSubmit={submit} aria-busy={running}>
+    {showExamples && <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
       <button className="secondary" type="button" key={example} disabled={!ready || running}
-        onClick={() => setQuestion(example)}>{example}</button>)}</div>
-    {allowSemantic && <details><summary>Search settings</summary>
-      <label className="checkbox"><input type="checkbox" checked={semantic} disabled={!ready || running}
-        onChange={(event) => setSemantic(event.target.checked)} />Use semantic search when embeddings are available</label>
-    </details>}
+        onClick={() => setQuestion(example)}>{example}</button>)}</div>}
+    <label htmlFor="question" className="sr-only">Ask about this repository</label>
+    <div className="composer-input">
+      <textarea id="question" rows={2} maxLength={2000} required disabled={!ready || running}
+        placeholder="Ask about a file, feature, or dependency…"
+        value={question} onChange={(event) => setQuestion(event.target.value)} aria-describedby="question-help"
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault(); event.currentTarget.form.requestSubmit();
+          }
+        }} />
+      <div className="composer-footer">
+        {allowSemantic ? <details><summary>Search settings</summary>
+          <label className="checkbox"><input type="checkbox" checked={semantic} disabled={!ready || running}
+            onChange={(event) => setSemantic(event.target.checked)} />Use semantic search when embeddings are available</label>
+        </details> : <span className="muted small">Keyword search</span>}
+        <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Send ↑'}</button>
+      </div>
+    </div>
     <p className="muted small" id="question-help">{ready
-      ? allowSemantic ? 'Uses AI to investigate this fixed repository version. No code is modified.'
-        : 'Public investigations use keyword search and are saved publicly. Daily limits apply.'
+      ? 'Questions and reports are public. Do not include private information. Enter to send · Shift+Enter for newline.'
       : 'Wait for repository analysis to finish before asking a question.'}</p>
-    <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Investigate'}</button>
-    {running && <p role="status" className="notice">Investigating this commit. Keep this page open; the report will appear when the request finishes.</p>}
-    {error && <div role="alert" className="error">{error}<p className="small">If the connection or response was lost, refresh history before retrying. A repeated submission starts another investigation.</p></div>}
+    {error && <div role="alert" className="error">{error}<p className="small">Refresh history before retrying if the response was lost. A repeated submission starts another investigation.</p></div>}
   </form>;
 }

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
-import { api, post, rememberedSnapshot, rememberSnapshot, setOwnerToken } from './api.js';
+import { api, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
-import { canWrite } from './workspace.js';
+import { canWrite, mergeRecentVersions } from './workspace.js';
+
+const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
 
 export default function App() {
   const [url, setUrl] = useState('');
   const [snapshotInput, setSnapshotInput] = useState(rememberedSnapshot);
   const [activeId, setActiveId] = useState(rememberedSnapshot);
-  const [snapshot, setSnapshot] = useState(null);
-  const [repository, setRepository] = useState(null);
+  const [recent, setRecent] = useState(rememberedVersions);
+  const [loaded, setLoaded] = useState(null);
+  const snapshot = loaded?.snapshot.id === activeId ? loaded.snapshot : null;
+  const repository = snapshot ? loaded.repository : null;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState('');
   const [investigating, setInvestigating] = useState(false);
@@ -19,6 +23,7 @@ export default function App() {
   const [ownerSet, setOwnerSet] = useState(false);
   const [config, setConfig] = useState(null);
   const [configError, setConfigError] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(!rememberedSnapshot());
   const writeEnabled = canWrite(config, ownerSet);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
 
@@ -29,8 +34,10 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => { storeVersions(recent); }, [recent]);
+
   useEffect(() => {
-    setSnapshot(null); setRepository(null); setError('');
+    setError('');
     if (!activeId) return;
     const controller = new AbortController();
     let timer;
@@ -39,13 +46,26 @@ export default function App() {
         const current = await api(`/snapshots/${encodeURIComponent(activeId)}`, { signal: controller.signal });
         const repo = await api(`/repositories/${current.repository_id}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        setSnapshot(current); setRepository(repo); rememberSnapshot(current.id);
+        setLoaded({ snapshot: current, repository: repo });
+        setRecent((items) => mergeRecentVersions(items, {
+          id: current.id, label: `${repo.owner}/${repo.name}`, sha: current.commit_sha, status: current.status,
+        }));
+        rememberSnapshot(current.id);
         if (current.status === 'pending' || current.status === 'indexing') timer = setTimeout(refresh, 3000);
       } catch (error) { if (!controller.signal.aborted) setError(error.message); }
     }
     refresh();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [activeId, revision]);
+
+  function openVersion(id) {
+    if (!id) return;
+    setSnapshotInput(id);
+    setActiveId(id);
+    setRevision((n) => n + 1);
+    setSidebarOpen(false);
+    setNotice('');
+  }
 
   async function connect(event) {
     event.preventDefault();
@@ -54,31 +74,17 @@ export default function App() {
     try {
       const repo = await post('/repositories', { url: url.trim() });
       const current = await post(`/repositories/${repo.id}/snapshots`);
-      setSnapshotInput(current.id); setActiveId(current.id); setRevision((n) => n + 1);
-      if (current.status === 'ready') {
-        setNotice('Repository ready. You can ask questions or explore saved reports.');
-      } else if (current.status === 'indexing') {
-        setNotice('Repository analysis is already running.');
+      openVersion(current.id);
+      if (current.status === 'ready' || current.status === 'indexing') {
+        setNotice(current.status === 'ready' ? 'Repository ready.' : 'Repository analysis is already running.');
       } else {
         await post(`/snapshots/${current.id}/index`);
-        setNotice('Repository analysis has been queued. Progress updates automatically.');
+        setNotice('Repository analysis queued.');
         setRevision((n) => n + 1);
       }
+      setUrl('');
     } catch (error) { setError(error.message); }
     finally { setBusy(''); }
-  }
-
-  function reopen(event) {
-    event.preventDefault(); setNotice('');
-    setActiveId(snapshotInput.trim()); setRevision((n) => n + 1);
-  }
-
-  function openDemo() {
-    if (!config?.demo_snapshot_id || locked) return;
-    setNotice('');
-    setSnapshotInput(config.demo_snapshot_id);
-    setActiveId(config.demo_snapshot_id);
-    setRevision((n) => n + 1);
   }
 
   async function index() {
@@ -86,71 +92,122 @@ export default function App() {
     setBusy('index'); setError(''); setNotice('');
     try {
       const job = await post(`/snapshots/${snapshot.id}/index`);
-      setNotice(job.status === 'ready' ? 'This repository version is already analyzed.' : 'Repository analysis queued. Progress updates automatically.');
+      setNotice(job.status === 'ready' ? 'Repository ready.' : 'Repository analysis queued.');
       setRevision((n) => n + 1);
     } catch (error) { setError(error.message); }
     finally { setBusy(''); }
   }
 
-  return <>
-    <header className="topbar"><a className="brand" href="/">CodeTrail</a>
-      <a href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a></header>
-    <main>
-      <div className="intro"><h1>Understand a GitHub repository.</h1>
-        <p>Investigate code, trace imports, and explore answers backed by source evidence.</p></div>
-      <div className="workspace">
-        <aside className="panel connection">
-          {config?.demo_snapshot_id && <div className="demo-entry">
-            <h2>Explore the demo</h2>
-            <p>Browse a real analyzed repository, saved answers and interactive code maps. No token needed.</p>
-            <button disabled={locked} onClick={openDemo}>Open demo repository</button>
-          </div>}
-          {!config && !configError && <p role="status" className="muted">Loading workspace settings…</p>}
-          {configError && <p className="error" role="alert">Could not load workspace settings. Refresh this page to try again.</p>}
-          {writeEnabled && <><h2>Analyze a repository</h2><p className="muted">Connect a public GitHub repository. CodeTrail supports TypeScript (.ts) source.</p>
-          {anonymousPublic && <p className="muted small">Free public access has daily limits. Repositories, questions and saved answers are public; do not submit private information.</p>}
-          <form onSubmit={connect}><label htmlFor="repository">GitHub URL</label>
-            <input id="repository" type="url" required placeholder="https://github.com/owner/repository" value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
-            <button disabled={locked}>{busy === 'connect' ? 'Preparing repository…' : 'Analyze repository'}</button></form></>}
-          <details><summary>Reopen an analyzed version</summary>
-          <form onSubmit={reopen}><label htmlFor="snapshot">Snapshot ID</label>
-            <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput} onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
-            <button className="secondary" disabled={locked}>Open repository version</button></form></details>
-          {['owner', 'public'].includes(config?.write_access) && <details><summary>Owner settings</summary>
-            <p className="muted small">{config.write_access === 'public' ? 'Owner access bypasses public-use quotas and enables semantic retrieval.' : 'New analyses and AI investigations require owner access to protect API quota. Saved results are public.'}</p>
+  function openDemo() {
+    if (locked || !config?.demo_snapshot_id) return;
+    openVersion(config.demo_snapshot_id);
+  }
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="topbar-left">
+        <button type="button" className="secondary sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
+          onClick={() => setSidebarOpen((value) => !value)}>☰ <span>Workspace</span></button>
+        <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark">{'{ }'}</span>CodeTrail</a>
+      </div>
+      {snapshot && <div className="topbar-repo">
+        <a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer">
+          {repository.owner}/{repository.name}
+        </a>
+        <span className="commit-label">{snapshot.commit_sha.slice(0, 7)}</span>
+        <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
+      </div>}
+      <a className="docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'} target="_blank" rel="noreferrer">API docs ↗</a>
+    </header>
+
+    <div className={`workspace ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      <aside id="repository-sidebar" className="connection">
+        <div className="sidebar-main">
+          <h2 className="sidebar-heading">Repositories</h2>
+          {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
+          {configError && <p className="error small" role="alert">Could not load settings. Refresh the page.</p>}
+          {writeEnabled && <form onSubmit={connect} className="repo-form">
+            <label htmlFor="repository">Public GitHub URL (.ts)</label>
+            <input id="repository" type="url" required placeholder="https://github.com/owner/repo"
+              value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
+            <button disabled={locked}>{busy === 'connect' ? 'Preparing…' : '+ Analyze repository'}</button>
+          </form>}
+          {config?.demo_snapshot_id && <button type="button" className="secondary demo-button" disabled={locked} onClick={openDemo}>
+            Explore demo <span aria-hidden="true">↗</span>
+          </button>}
+          {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Repositories and saved investigations are public. TypeScript (.ts) only.</p>}
+          <div className="recent-heading"><h2 className="sidebar-heading">Recent versions</h2>
+            <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
+          <nav aria-label="Recently opened repository versions" className="recent-list">
+            {!recent.length && <p className="muted small">Analyzed repositories will appear here.</p>}
+            {recent.map((version) => <button key={version.id} type="button" disabled={locked}
+              className={`recent-version ${version.id === activeId ? 'current' : ''}`}
+              aria-current={version.id === activeId ? 'true' : undefined} onClick={() => openVersion(version.id)}>
+              <strong>{version.label}</strong>
+              <span><code>{version.sha.slice(0, 7)}</code> · {statusLabel[version.status] || version.status}</span>
+            </button>)}
+          </nav>
+        </div>
+        <div className="sidebar-settings">
+          <details><summary>Open by snapshot ID</summary>
+            <form onSubmit={(event) => { event.preventDefault(); if (!locked) openVersion(snapshotInput.trim()); }}>
+              <label htmlFor="snapshot">Repository version ID</label>
+              <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput}
+                onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
+              <button className="secondary" disabled={locked}>Open version</button>
+            </form>
+          </details>
+          {snapshot && <details><summary>Version details</summary>
+            <dl><dt>Commit</dt><dd><a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer"><code>{snapshot.commit_sha}</code></a></dd>
+              <dt>Snapshot ID</dt><dd><code>{snapshot.id}</code></dd></dl>
+          </details>}
+          {['owner', 'public'].includes(config?.write_access) && <details>
+            <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
+            <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables new analyses and investigations. Saved results are public.'}</p>
             <form onSubmit={(event) => {
-            event.preventDefault(); setOwnerToken(tokenInput.trim()); setOwnerSet(true); setTokenInput('');
-          }}>
-            <label htmlFor="owner-token">Owner token</label>
-            <input id="owner-token" type="password" autoComplete="off" required value={tokenInput}
-              disabled={locked} onChange={(event) => setTokenInput(event.target.value)} />
-            <button className="secondary" disabled={locked}>Enable owner controls</button>
-          </form>
-          {ownerSet && <p className="muted small">Token entered for this page. The server validates it when you start an analysis or investigation.</p>}
-          {ownerSet && <button className="secondary" disabled={locked} onClick={() => {
-            setOwnerToken(''); setOwnerSet(false);
-          }}>Clear token</button>}</details>}
-          {config?.write_access === 'read_only' && <p className="muted small">This deployment is read-only. You can explore existing reports.</p>}
-        </aside>
-        <div className="content">
+              event.preventDefault();
+              const value = tokenInput.trim();
+              if (!value || locked) return;
+              setOwnerToken(value); setOwnerSet(true); setTokenInput('');
+            }}>
+              <label htmlFor="owner-token">Owner token</label>
+              <input id="owner-token" type="password" autoComplete="off" required value={tokenInput}
+                disabled={locked} onChange={(event) => setTokenInput(event.target.value)} />
+              <button className="secondary" disabled={locked}>Enable owner controls</button>
+            </form>
+            {ownerSet && <p className="muted small">Token is validated by the server on protected requests and is kept only for this page.</p>}
+            {ownerSet && <button className="secondary" disabled={locked} onClick={() => {
+              setOwnerToken(''); setOwnerSet(false);
+            }}>Clear token</button>}
+          </details>}
+          {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
+        </div>
+      </aside>
+
+      <main className="workspace-main">
+        {(error || notice || (snapshot && snapshot.status !== 'ready')) && <div className="workspace-notices">
           {error && <p role="alert" className="error">{error}</p>}
           {notice && <p role="status" className="notice">{notice}</p>}
-          {!activeId && <section className="panel empty"><h2>Explore source-backed answers</h2><p>{config?.demo_snapshot_id ? 'Open the demo to see how CodeTrail investigates code and links findings to exact source lines.' : writeEnabled ? 'Analyze a public TypeScript repository or reopen a saved version to begin.' : 'Reopen a saved repository version to explore its investigations.'}</p></section>}
-          {activeId && !snapshot && !error && <p role="status">Opening repository version…</p>}
-          {activeId && <button className="secondary refresh" disabled={locked} onClick={() => setRevision((n) => n + 1)}>Refresh status</button>}
-          {snapshot && <><section className="panel">
-            <div className="section-heading"><h2>{repository.owner}/{repository.name}</h2><span className={`badge ${snapshot.status}`}>{snapshot.status}</span></div>
-            <details><summary>Repository version details</summary>
-              <p className="muted small">A snapshot is a fixed version of the repository at the Git commit below.</p>
-              <dl><dt>Commit</dt><dd><a href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`} target="_blank" rel="noreferrer"><code>{snapshot.commit_sha}</code></a></dd>
-                <dt>Snapshot ID</dt><dd><code>{snapshot.id}</code></dd></dl>
-            </details>
-            {snapshot.error && <p className="error">{snapshot.error}</p>}
-            {writeEnabled && snapshot.status !== 'ready' && <button disabled={locked || snapshot.status === 'indexing'} onClick={index}>{busy === 'index' ? 'Queuing…' : snapshot.status === 'indexing' ? 'Analyzing…' : snapshot.status === 'failed' ? 'Retry analysis' : 'Start analysis'}</button>}
-            <p className="muted small">{snapshot.status === 'ready' ? 'Source code is ready to explore.' : 'Repository analysis status refreshes automatically while pending or running.'}</p>
-          </section><History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy} writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating} /></>}
-        </div>
-      </div>
-    </main>
-  </>;
+          {snapshot && snapshot.status !== 'ready' && <div className="analysis-status">
+            <span>{snapshot.error || 'Waiting for repository analysis. Status updates automatically.'}</span>
+            {writeEnabled && snapshot.status !== 'indexing' && <button className="secondary" disabled={locked} onClick={index}>
+              {busy === 'index' ? 'Queuing…' : snapshot.status === 'failed' ? 'Retry analysis' : 'Start analysis'}
+            </button>}
+            <button className="secondary" disabled={locked} onClick={() => setRevision((n) => n + 1)}>Refresh</button>
+          </div>}
+        </div>}
+        {!activeId && <div className="welcome">
+          <div className="welcome-mark">{'{ }'}</div>
+          <h1>Explore a codebase.</h1>
+          <p>Ask questions about a public TypeScript repository. Follow the evidence from each answer into its source and imports.</p>
+          {config?.demo_snapshot_id && <button onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
+          {!sidebarOpen && <button className="secondary mobile-open" onClick={() => setSidebarOpen(true)}>Open repositories</button>}
+        </div>}
+        {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
+        {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
+        {snapshot && <History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy}
+          writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating} />}
+      </main>
+    </div>
+  </div>;
 }

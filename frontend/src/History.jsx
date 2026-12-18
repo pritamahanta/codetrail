@@ -1,52 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
-import CodeMap from './CodeMap.jsx';
-import { preferredReport } from './workspace.js';
+import Inspector from './Inspector.jsx';
+import { chronologicalReports, HISTORY_PAGE_SIZE, missingReports, preferredReport } from './workspace.js';
 
 const statusText = (value) => value.replaceAll('_', ' ');
 const dateText = (value) => new Date(value).toLocaleString();
+const CACHE_LIMIT = 30;
 
-function Report({ id }) {
-  const [report, setReport] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    setReport(null); setError('');
-    api(`/investigations/${id}`, { signal: controller.signal })
-      .then(setReport).catch((error) => { if (!controller.signal.aborted) setError(error.message); });
-    return () => controller.abort();
-  }, [id]);
-  if (error) return <p role="alert" className="error">{error}</p>;
-  if (!report) return <p role="status">Loading report…</p>;
-  const evidence = new Map(report.evidence.map((item) => [item.evidence_id, item]));
-  return <article className="report">
-    <div className="eyebrow">Saved investigation · {statusText(report.status)}</div>
-    <h3>{report.question}</h3>
-    <p className="muted">{dateText(report.created_at)} · {report.model} · {report.model_requests} model requests</p>
-    {[['Findings', report.findings], ['Suggested changes', report.proposed_changes]].map(([title, claims]) =>
-      claims.length > 0 && <section key={title}><h4>{title}</h4><ul>{claims.map((claim, index) =>
-        <li key={index}>{claim.text}<span className="citations">{claim.evidence_ids.map((id) => {
-          const item = evidence.get(id);
-          return item ? <a key={id} href={`#evidence-${id}`} onClick={() => {
-            const element = document.getElementById(`evidence-${id}`);
-            if (element) element.open = true;
-          }}>[{id}]</a> : <span key={id}>[{id}: unavailable]</span>;
-        })}</span></li>)}</ul></section>)}
-    {report.uncertainties.length > 0 && <section><h4>Uncertainties</h4><ul>{report.uncertainties.map((text, i) => <li key={i}>{text}</li>)}</ul></section>}
-    <CodeMap snapshotId={report.snapshot_id} commitSha={report.commit_sha} evidence={report.evidence} />
-    <h4>Source evidence</h4>
-    {report.evidence.length === 0 && <p className="muted">No source evidence was collected.</p>}
-    {report.evidence.map((item) => <details key={item.evidence_id} id={`evidence-${item.evidence_id}`}>
-      <summary>{item.evidence_id} · {item.path}:{item.start_line}–{item.end_line}</summary>
-      <a href={item.source_url} target="_blank" rel="noreferrer">Open exact commit on GitHub ↗</a>
-      <pre><code>{item.content}</code></pre>
-    </details>)}
-    <details><summary>Tool activity · {report.tool_events.length} calls</summary>
-      <ol>{report.tool_events.map((event, i) => <li key={i}><strong>{event.tool}</strong> · {event.ok ? 'completed' : 'failed'} · {event.duration_ms} ms
-        <pre>{JSON.stringify(event.arguments, null, 2)}</pre></li>)}</ol>
-    </details>
-    <p className="muted">Embedding coverage at run time: {report.embedded_chunks}/{report.total_chunks} chunks. Citations identify source; verify that it supports each claim.</p>
+function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
+  return <article className="conversation-turn">
+    <div className="question-row">
+      <div className="question-meta">Question <time dateTime={item.created_at}>{dateText(item.created_at)}</time></div>
+      <div className="question-bubble">{item.question}</div>
+    </div>
+    <div className={`answer-row ${selected ? 'active-answer' : ''}`}>
+      <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
+      <div className="answer-content">
+        <div className="answer-header"><strong>CodeTrail</strong><span className={`badge ${item.status}`}>{statusText(item.status)}</span></div>
+        {!report && !detailError && <p className="muted" role="status">Loading answer…</p>}
+        {detailError && <p className="error small" role="alert">{detailError} Use Refresh to retry.</p>}
+        {report && <>
+          {!report.findings.length && !report.proposed_changes.length && <p className="muted">No supported findings were returned.</p>}
+          {[['Findings', report.findings], ['Suggested changes', report.proposed_changes]].map(([title, claims]) =>
+            claims.length > 0 && <section className="answer-section" key={title}>
+              {title !== 'Findings' && <h4>{title}</h4>}
+              <ul>{claims.map((claim, index) => <li key={index}>{claim.text}
+                <span className="citations">{claim.evidence_ids.map((id) => report.evidence.some((entry) => entry.evidence_id === id)
+                  ? <button key={id} type="button" className="citation-link" onClick={() => onSelect(item.id, 'sources', id)} aria-label={`View source evidence ${id}`}>{id}</button>
+                  : <span key={id} className="muted">{id} unavailable</span>)}</span>
+              </li>)}</ul>
+            </section>)}
+          {report.uncertainties.length > 0 && <details className="answer-uncertainties"><summary>Uncertainties ({report.uncertainties.length})</summary>
+            <ul>{report.uncertainties.map((value, index) => <li key={index}>{value}</li>)}</ul></details>}
+          <div className="answer-actions">
+            <button type="button" className="secondary" onClick={() => onSelect(item.id, 'map')}>{selected ? 'Selected map' : 'Show code map'}</button>
+            <button type="button" className="secondary" onClick={() => onSelect(item.id, 'sources')}>{report.evidence.length} sources</button>
+          </div>
+        </>}
+      </div>
+    </div>
   </article>;
 }
 
@@ -54,41 +47,141 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState('');
+  const [detailErrors, setDetailErrors] = useState({});
+  const [reports, setReports] = useState(() => new Map());
+  const [selection, setSelection] = useState({ id: '', tab: 'map', evidenceId: '' });
+  const [pendingQuestion, setPendingQuestion] = useState('');
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const cache = useRef(new Map());
+  const transcript = useRef(null);
+  const inspector = useRef(null);
+  const followBottom = useRef(true);
+
+  function cacheReport(report) {
+    cache.current.delete(report.id);
+    cache.current.set(report.id, report);
+    while (cache.current.size > CACHE_LIMIT) cache.current.delete(cache.current.keys().next().value);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
-    setPage(null); setError('');
-    api(`/snapshots/${snapshotId}/investigations?offset=${offset}&limit=10`, { signal: controller.signal })
-      .then((result) => {
+    setLoading(true); setError(''); setDetailErrors({});
+    async function load() {
+      try {
+        const result = await api(`/snapshots/${snapshotId}/investigations?offset=${offset}&limit=${HISTORY_PAGE_SIZE}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
+        // Touch visible cached reports so newly loaded details cannot evict them.
+        for (const item of result.items) {
+          const cached = cache.current.get(item.id);
+          if (cached) cacheReport(cached);
+        }
         setPage(result);
-        setSelected((current) => current || preferredReport(result.items));
-      }).catch((error) => { if (!controller.signal.aborted) setError(error.message); });
+        setSelection((current) => result.items.some((item) => item.id === current.id)
+          ? current : { id: preferredReport(result.items), tab: 'map', evidenceId: '' });
+        const results = await Promise.all(missingReports(result.items, cache.current).map(async (item) => {
+          try {
+            const detail = await api(`/investigations/${item.id}`, { signal: controller.signal });
+            if (detail.id !== item.id || detail.snapshot_id !== snapshotId) throw new Error('Report does not match this repository version.');
+            return { detail };
+          } catch (error) { return { id: item.id, error: error.message }; }
+        }));
+        if (controller.signal.aborted) return;
+        const failures = {};
+        for (const result of results) {
+          if (result.detail) cacheReport(result.detail);
+          else failures[result.id] = result.error;
+        }
+        setReports(new Map(cache.current));
+        setDetailErrors(failures);
+      } catch (error) { if (!controller.signal.aborted) setError(error.message); }
+      finally { if (!controller.signal.aborted) setLoading(false); }
+    }
+    load();
     return () => controller.abort();
   }, [snapshotId, offset, revision]);
-  function showSaved(report) {
-    setSelected(report.id);
-    setOffset(0);
-    setRevision((n) => n + 1);
+
+  useEffect(() => {
+    if (transcript.current && followBottom.current && offset === 0) {
+      transcript.current.scrollTop = transcript.current.scrollHeight;
+    }
+  }, [page, reports, pendingQuestion, offset]);
+
+  function changePage(next) {
+    followBottom.current = next === 0;
+    setOffset(next);
+    if (transcript.current && next !== 0) transcript.current.scrollTop = 0;
   }
-  return <section className="panel">
-    <div className="section-heading"><h2>Investigations</h2>
-      <button className="secondary" onClick={() => setRevision((n) => n + 1)}>Refresh history</button></div>
-    {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved} onRunningChange={onRunningChange} />
-      : <p className="muted">Explore the saved questions and their source-backed answers. Starting new investigations requires owner access.</p>}
-    {error && <p role="alert" className="error">{error}</p>}
-    {!page && !error && <p role="status">Loading history…</p>}
-    {page?.items.length === 0 && <p className="empty">No saved investigations yet.</p>}
-    {page && <><div className="history-list">{page.items.map((item) =>
-      <button key={item.id} className={`history-item ${selected === item.id ? 'selected' : ''}`} onClick={() => setSelected(item.id)}>
-        <strong>{item.question}</strong><span>{statusText(item.status)} · {dateText(item.created_at)}</span>
-      </button>)}</div>
-      <nav className="pagination" aria-label="History pages">
-        <button className="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 10))}>Previous</button>
-        <span className="muted">Page {offset / 10 + 1}</span>
-        <button className="secondary" disabled={!page.has_more} onClick={() => setOffset(offset + 10)}>Next</button>
-      </nav></>}
-    {selected && <Report key={selected} id={selected} />}
-  </section>;
+
+  function selectReport(id, tab = 'map', evidenceId = '') {
+    setSelection({ id, tab, evidenceId });
+    setInspectorOpen(true);
+    if (window.matchMedia('(max-width: 1100px)').matches) {
+      requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
+  }
+
+  function showSaved(report) {
+    cacheReport(report);
+    setReports(new Map(cache.current));
+    // Show the POST response immediately, without a duplicate detail request.
+    const summary = { id: report.id, question: report.question, status: report.status, created_at: report.created_at };
+    setPage((current) => ({
+      items: [summary, ...(offset === 0 ? (current?.items || []).filter((item) => item.id !== report.id) : [])].slice(0, HISTORY_PAGE_SIZE),
+      has_more: offset !== 0 || !!current?.has_more || (current?.items.length || 0) >= HISTORY_PAGE_SIZE,
+    }));
+    setSelection({ id: report.id, tab: 'map', evidenceId: '' });
+    setInspectorOpen(true);
+    followBottom.current = true;
+    setOffset(0); setRevision((n) => n + 1);
+  }
+
+  const selectedReport = reports.get(selection.id);
+  const selectedItem = page?.items.find((item) => item.id === selection.id);
+  return <div className={`investigation-layout ${inspectorOpen ? '' : 'inspector-closed'}`}>
+    <section className="chat-panel" aria-label="Investigation conversation">
+      <header className="chat-header">
+        <div><h1>Investigations</h1><p className="muted small">Shared history · each question is investigated independently</p></div>
+        <div className="chat-header-actions">
+          <button className="secondary" type="button" disabled={loading || !!pendingQuestion} onClick={() => setRevision((n) => n + 1)}>Refresh</button>
+          <button className="secondary" type="button" aria-expanded={inspectorOpen} aria-controls="investigation-inspector"
+            onClick={() => setInspectorOpen((value) => !value)}>{inspectorOpen ? 'Hide details' : 'Show details'}</button>
+        </div>
+      </header>
+      <div className="chat-thread" ref={transcript} onScroll={(event) => {
+        const element = event.currentTarget;
+        followBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+      }}>
+        {error && <p role="alert" className="error">{error}</p>}
+        {loading && !page && <p role="status" className="muted">Loading investigations…</p>}
+        {page && (page.has_more || offset > 0) && <nav className="history-navigation" aria-label="Investigation history pages">
+          <button className="secondary" disabled={!page.has_more || loading || !!pendingQuestion} onClick={() => changePage(offset + HISTORY_PAGE_SIZE)}>↑ Older</button>
+          <span className="muted small">{offset === 0 ? 'Latest questions' : `History page ${offset / HISTORY_PAGE_SIZE + 1}`}</span>
+          <button className="secondary" disabled={offset === 0 || loading || !!pendingQuestion} onClick={() => changePage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer ↓</button>
+        </nav>}
+        {page?.items.length === 0 && !pendingQuestion && <div className="thread-empty">
+          <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
+          <h2>{ready ? 'What would you like to understand?' : 'Preparing the repository'}</h2>
+          <p className="muted">{ready ? 'Choose a suggested question or ask about a feature, module, or import relationship.' : 'Questions become available after source analysis finishes.'}</p>
+        </div>}
+        {chronologicalReports(page?.items || []).map((item) => <QuestionAnswer key={item.id} item={item} report={reports.get(item.id)}
+          selected={selection.id === item.id && inspectorOpen} detailError={detailErrors[item.id]} onSelect={selectReport} />)}
+        {pendingQuestion && <article className="conversation-turn">
+          <div className="question-row"><div className="question-bubble">{pendingQuestion}</div></div>
+          <div className="answer-row"><span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
+            <div className="answer-content" role="status"><strong>CodeTrail</strong><p className="muted investigating">Investigating the source…</p></div></div>
+        </article>}
+      </div>
+      {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
+        showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange}
+        onPendingChange={(value) => { if (value) { followBottom.current = true; } setPendingQuestion(value); }} />
+        : <div className="read-only-composer muted small">Read-only workspace. Owner access is required to ask a new question.</div>}
+    </section>
+    <aside className="inspector-panel" id="investigation-inspector" ref={inspector} hidden={!inspectorOpen}>
+      <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} tab={selection.tab}
+        evidenceId={selection.evidenceId} detailError={detailErrors[selection.id]}
+        onTab={(tab, evidenceId = '') => setSelection((current) => ({ ...current, tab, evidenceId }))} />
+    </aside>
+  </div>;
 }
