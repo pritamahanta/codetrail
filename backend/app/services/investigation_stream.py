@@ -17,7 +17,7 @@ class InvestigationStream(StreamingResponse):
     def __init__(self, run):
         self.run_investigation = run
         super().__init__(self.events(), media_type='text/event-stream', headers={
-            'Cache-Control': 'no-cache, no-transform',
+            'Cache-Control': 'no-store, no-transform',
             'X-Accel-Buffering': 'no',
             'Vary': 'Accept',
         })

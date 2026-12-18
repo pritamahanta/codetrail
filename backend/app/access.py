@@ -41,6 +41,21 @@ def public_post_action(path: str) -> str | None:
     }.get((parts[1], parts[3]))
 
 
+def public_chat_rename(path: str, method: str) -> bool:
+    if method != 'PATCH':
+        return False
+    if path.startswith('/api/'):
+        path = path[4:]
+    parts = path.split('/')
+    if len(parts) != 3 or parts[:2] != ['', 'chat-sessions']:
+        return False
+    try:
+        UUID(parts[2])
+        return True
+    except ValueError:
+        return False
+
+
 def install_write_access(app, settings):
     expected = settings.write_token.get_secret_value()
     mode = write_access_mode(settings)
@@ -89,6 +104,10 @@ def install_write_access(app, settings):
                 scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
                 if scheme.lower() == 'bearer' and compare_digest(supplied.encode(), expected.encode()):
                     return await call_next(request)
+                # Renaming is a bounded metadata update, not an AI/analysis action.
+                # The route still requires the matching browser credential.
+                if mode == 'public' and not request.headers.get('authorization') and public_chat_rename(request.url.path, request.method):
+                    return await call_next(request)
                 action = public_post_action(request.url.path) if request.method == 'POST' else None
                 # An incorrect supplied token is never silently treated as anonymous access.
                 if mode != 'public' or not action or request.headers.get('authorization'):
@@ -112,13 +131,16 @@ def install_write_access(app, settings):
         if protected:
             schema.setdefault('components', {}).setdefault('securitySchemes', {})['OwnerToken'] = {
                 'type': 'http', 'scheme': 'bearer',
-                'description': 'Owner token for writes, when enabled on the server. Reads are public.',
+                'description': 'Owner token for writes, when enabled on the server. Legacy reads are public; chat reads also require a matching browser key.',
             }
             for path in schema['paths'].values():
                 for method, operation in path.items():
                     if method.upper() not in SAFE_METHODS and isinstance(operation, dict):
                         operation['security'] = [{'OwnerToken': []}]
             if mode == 'public':
+                rename = schema['paths'].get('/chat-sessions/{chat_id}', {}).get('patch')
+                if rename is not None:
+                    rename['security'] = [{}, {'OwnerToken': []}]
                 for path in PUBLIC_POST_ROUTES:
                     post = schema['paths'].get(path, {}).get('post')
                     if post is not None:

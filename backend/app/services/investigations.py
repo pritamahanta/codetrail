@@ -1,19 +1,31 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agent.schemas import InvestigationResult
-from app.db.models import InvestigationReport
+from app.db.models import ChatSession, InvestigationReport
+from app.services.chats import owned_chat
 from app.schemas.investigations import InvestigationPage, InvestigationSummary, SavedInvestigation
 
 
 def saved_result(report: InvestigationReport) -> SavedInvestigation:
-    return SavedInvestigation(**report.result, id=report.id, created_at=report.created_at)
+    return SavedInvestigation(**report.result, id=report.id, created_at=report.created_at,
+                              chat_session_id=report.chat_session_id)
 
 
-def save_report(db: Session, result: InvestigationResult) -> SavedInvestigation:
-    report = InvestigationReport(snapshot_id=result.snapshot_id, question=result.question,
+def save_report(db: Session, result: InvestigationResult, *, chat_id: UUID | None = None,
+                new_chat_owner: str | None = None, owner_digest: str | None = None) -> SavedInvestigation:
+    if new_chat_owner is not None:
+        title = result.question if len(result.question) <= 120 else result.question[:119] + '…'
+        chat = ChatSession(snapshot_id=result.snapshot_id, owner_key_hash=new_chat_owner, title=title)
+        db.add(chat)
+        db.flush()
+        chat_id = chat.id
+    elif chat_id is not None:
+        chat = owned_chat(db, chat_id, owner_digest, result.snapshot_id)
+        chat.updated_at = func.now()
+    report = InvestigationReport(snapshot_id=result.snapshot_id, question=result.question, chat_session_id=chat_id,
                                  status=result.status, result=result.model_dump(mode='json'))
     db.add(report)
     db.commit()
@@ -21,11 +33,12 @@ def save_report(db: Session, result: InvestigationResult) -> SavedInvestigation:
     return saved_result(report)
 
 
-def list_reports(db: Session, snapshot_id: UUID, offset: int, limit: int) -> InvestigationPage:
+def list_reports(db: Session, snapshot_id: UUID, offset: int, limit: int,
+                 chat_id: UUID | None = None) -> InvestigationPage:
     # Select summaries only: evidence/source windows stay out of history pages.
     rows = db.execute(select(InvestigationReport.id, InvestigationReport.question,
                              InvestigationReport.status, InvestigationReport.created_at)
-                      .where(InvestigationReport.snapshot_id == snapshot_id)
+                      .where(InvestigationReport.snapshot_id == snapshot_id, InvestigationReport.chat_session_id == chat_id)
                       .order_by(InvestigationReport.created_at.desc(), InvestigationReport.id.desc())
                       .offset(offset).limit(limit + 1)).all()
     return InvestigationPage(snapshot_id=snapshot_id, offset=offset, limit=limit,

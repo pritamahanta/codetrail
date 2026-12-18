@@ -9,6 +9,14 @@ from app.schemas.retrieval import SourceResponse
 class InvestigationRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     use_semantic: bool = True
+    new_chat: bool = False
+    chat_session_id: UUID | None = None
+
+    @model_validator(mode='after')
+    def one_chat_mode(self):
+        if self.new_chat and self.chat_session_id is not None:
+            raise ValueError('Choose a new chat or an existing chat, not both')
+        return self
 
     @field_validator('question')
     @classmethod

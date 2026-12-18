@@ -506,14 +506,34 @@ investigation; refresh history before submitting again. Public quotas, owner
 access, keyword-only public searches and the public concurrency guard also apply
 to streaming requests.
 
-Migration 0007 prepares the database for chat sessions. A session belongs to a
-single snapshot and stores a browser-owner credential digest. The database
-rejects attaching reports from a different snapshot. Existing reports keep
-their IDs, source evidence and timestamps with a null session ID (shared
-history). This schema-only step does not expose session APIs or change existing
-history visibility. Session access checks must be implemented before creating
-session-linked reports through the API. Downgrade is blocked once sessions exist
-so owned data cannot accidentally become shared history.
+Migration 0007 adds chat sessions. A session belongs to a single snapshot
+and stores only a SHA-256 digest of a browser credential. The database rejects
+cross-snapshot report attachment. Existing reports remain unassigned and
+public, including the demo history. Session-linked reports are not included
+in legacy history or readable with only a report ID.
+
+The chat API accepts a 32-byte random browser key encoded as 64 lowercase
+hex characters in the `X-CodeTrail-Chat-Key` header. Treat it as a bearer
+credential; never put it in URLs or logs. There is no account login or
+cross-device recovery. The browser UI will persist this key locally.
+- GET /chat-sessions?offset=0&limit=20 lists the browser's saved sessions.
+- PATCH /chat-sessions/{id} with `{"title":"New name"}` renames an owned session.
+- POST /snapshots/{id}/investigations with `new_chat: true` creates a session
+  atomically with the first saved report (and returns its chat_session_id).
+  Pass `chat_session_id` instead to append to an existing session. Omitting
+  both fields retains the legacy public investigation behavior.
+- GET /snapshots/{id}/investigations?chat_session_id={chat_id} lists only
+  that owned session. Without the parameter it returns shared legacy reports.
+- GET /investigations/{id} also checks the browser key for session reports.
+
+Normal JSON and SSE use the same save path. New chat creation shares the
+existing investigation quotas; merely opening, listing or renaming sessions
+does not call Gemini. Owner API tokens do not bypass browser ownership checks.
+Questions are still independent agent runs, not contextual conversations.
+The older UI still uses public legacy history until the session UI is deployed.
+Once owned sessions exist, do not roll back to an older API that lacks chat
+access checks: that code could expose scoped reports. Schema downgrade is
+blocked once sessions exist.
 
 
 

@@ -10,6 +10,7 @@ from app.agent.schemas import InvestigationResult
 class SavedInvestigation(InvestigationResult):
     id: UUID
     created_at: datetime
+    chat_session_id: UUID | None = None
 
 
 class InvestigationSummary(BaseModel):
