@@ -139,26 +139,30 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
 
   const selectedReport = reports.get(selection.id);
   const selectedItem = page?.items.find((item) => item.id === selection.id);
+  const controlsDisabled = loading || !!pendingQuestion;
+  const historyControls = <div className="history-controls">
+    <span className="muted small">Shared history · Independent questions</span>
+    <nav className="history-actions" aria-label="Investigation history" aria-busy={loading}>
+      {page && (page.has_more || offset > 0) && <>
+        <button className="history-action" type="button" disabled={!page.has_more || controlsDisabled}
+          onClick={() => changePage(offset + HISTORY_PAGE_SIZE)}>Older</button>
+        <span className="muted small">{offset === 0 ? 'Latest' : `Page ${offset / HISTORY_PAGE_SIZE + 1}`}</span>
+        <button className="history-action" type="button" disabled={offset === 0 || controlsDisabled}
+          onClick={() => changePage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer</button>
+      </>}
+      <button className="history-action history-refresh" type="button" aria-label="Refresh history" title="Refresh history"
+        disabled={controlsDisabled} onClick={() => setRevision((n) => n + 1)}>↻</button>
+    </nav>
+  </div>;
   return <div className={`investigation-layout ${inspectorOpen ? '' : 'inspector-closed'}`}>
     <section className="chat-panel" aria-label="Investigation conversation">
-      <header className="chat-header">
-        <div><h1>Investigations</h1><p className="muted small">Shared history · each question is investigated independently</p></div>
-        <div className="chat-header-actions">
-          <button className="secondary" type="button" disabled={loading || !!pendingQuestion} onClick={() => setRevision((n) => n + 1)}>Refresh</button>
-
-        </div>
-      </header>
+      <h1 className="sr-only">Investigations</h1>
       <div className="chat-thread" ref={transcript} onScroll={(event) => {
         const element = event.currentTarget;
         followBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
       }}>
         {error && <p role="alert" className="error">{error}</p>}
         {loading && !page && <p role="status" className="muted">Loading investigations…</p>}
-        {page && (page.has_more || offset > 0) && <nav className="history-navigation" aria-label="Investigation history pages">
-          <button className="secondary" disabled={!page.has_more || loading || !!pendingQuestion} onClick={() => changePage(offset + HISTORY_PAGE_SIZE)}>↑ Older</button>
-          <span className="muted small">{offset === 0 ? 'Latest questions' : `History page ${offset / HISTORY_PAGE_SIZE + 1}`}</span>
-          <button className="secondary" disabled={offset === 0 || loading || !!pendingQuestion} onClick={() => changePage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer ↓</button>
-        </nav>}
         {page?.items.length === 0 && !pendingQuestion && <div className="thread-empty">
           <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
           <h2>{ready ? 'What would you like to understand?' : 'Preparing the repository'}</h2>
@@ -173,9 +177,10 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
         </article>}
       </div>
       {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
-        showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange}
+        showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange} historyControls={historyControls}
         onPendingChange={(value) => { if (value) { followBottom.current = true; } setPendingQuestion(value); }} />
-        : <div className="read-only-composer muted small">Read-only workspace. Owner access is required to ask a new question.</div>}
+        : <div className="read-only-composer muted small">{historyControls}
+          <p>Read-only workspace. Owner access is required to ask a new question.</p></div>}
     </section>
     {!compactInspector && <PanelRail side="right" open={inspectorOpen} toggleRef={inspectorToggle}
       onToggle={() => setInspectorOpen((value) => !value)}

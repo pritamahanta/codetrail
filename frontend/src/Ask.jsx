@@ -7,7 +7,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, showExamples }) {
+export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, showExamples, historyControls }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -60,6 +60,7 @@ export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunni
         <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Send ↑'}</button>
       </div>
     </div>
+    {historyControls}
     <p className="muted small" id="question-help">{ready
       ? 'Questions and reports are public. Do not include private information. Enter to send · Shift+Enter for newline.'
       : 'Wait for repository analysis to finish before asking a question.'}</p>
