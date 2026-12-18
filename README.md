@@ -530,7 +530,11 @@ inspector shows the selected report’s import map, cited source windows, and to
 activity in separate tabs. Citation buttons open the relevant source window.
 Report details are cached in memory (up to 30); only the selected map loads import
 relationships. On narrow screens the inspector sits below the transcript.
-API/model text is rendered as plain text, not HTML or Markdown.
+Investigation findings, proposed changes and uncertainties render safe Markdown
+formatting (inline code, emphasis, lists and fenced code). Raw HTML, arbitrary
+links and remote images from the model are not rendered as interactive content.
+Verified citation buttons remain separate. Answers can be copied with their
+citation IDs and source references; individual source windows can be copied verbatim.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
 Ready snapshots include a question form. It submits one new investigation,
 shows the returned answer and refreshes history. Semantic search is optional and

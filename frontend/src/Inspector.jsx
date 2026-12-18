@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import CodeMap from './CodeMap.jsx';
+import CopyButton from './CopyButton.jsx';
 
 export default function Inspector({ report, item, tab, evidenceId, detailError, onTab, visible, onClose }) {
   const [mapVisited, setMapVisited] = useState(Boolean(report && visible && tab === 'map'));
@@ -35,7 +36,10 @@ export default function Inspector({ report, item, tab, evidenceId, detailError, 
           {!report.evidence.length && <p className="muted">No source evidence was collected.</p>}
           {report.evidence.map((source) => <details className="source-card" key={source.evidence_id} id={`evidence-${source.evidence_id}`}>
             <summary><strong>{source.evidence_id}</strong><span>{source.path}:{source.start_line}–{source.end_line}</span></summary>
-            <a className="small" href={source.source_url} target="_blank" rel="noreferrer">Open exact commit on GitHub ↗</a>
+            <div className="source-actions">
+              <a className="small" href={source.source_url} target="_blank" rel="noreferrer">Open exact commit on GitHub ↗</a>
+              <CopyButton label="Copy source" text={source.content} />
+            </div>
             <pre><code>{source.content}</code></pre>
           </details>)}
           <p className="muted small">Citations identify source. Verify that each source supports the associated claim.</p>

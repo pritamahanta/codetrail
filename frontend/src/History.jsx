@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Ask from './Ask.jsx';
 import Inspector from './Inspector.jsx';
+import FormattedText from './FormattedText.jsx';
+import CopyButton from './CopyButton.jsx';
+import { formatAnswerForCopy } from './reportFormatting.js';
 import { PanelRail } from './ResizeHandle.jsx';
 import { chronologicalReports, HISTORY_PAGE_SIZE, missingReports, preferredReport } from './workspace.js';
 
@@ -26,15 +29,16 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
           {[['Findings', report.findings], ['Suggested changes', report.proposed_changes]].map(([title, claims]) =>
             claims.length > 0 && <section className="answer-section" key={title}>
               {title !== 'Findings' && <h4>{title}</h4>}
-              <ul>{claims.map((claim, index) => <li key={index}>{claim.text}
+              <ul>{claims.map((claim, index) => <li key={index}><FormattedText text={claim.text}>
                 <span className="citations">{claim.evidence_ids.map((id) => report.evidence.some((entry) => entry.evidence_id === id)
                   ? <button key={id} type="button" className="citation-link" onClick={() => onSelect(item.id, 'sources', id)} aria-label={`View source evidence ${id}`}>{id}</button>
                   : <span key={id} className="muted">{id} unavailable</span>)}</span>
-              </li>)}</ul>
+              </FormattedText></li>)}</ul>
             </section>)}
           {report.uncertainties.length > 0 && <details className="answer-uncertainties"><summary>Uncertainties ({report.uncertainties.length})</summary>
-            <ul>{report.uncertainties.map((value, index) => <li key={index}>{value}</li>)}</ul></details>}
+            <ul>{report.uncertainties.map((value, index) => <li key={index}><FormattedText text={value} /></li>)}</ul></details>}
           <div className="answer-actions">
+            <CopyButton label="Copy answer" text={formatAnswerForCopy(report)} />
             <button type="button" className="secondary" onClick={() => onSelect(item.id, 'map')}>{selected ? 'Selected map' : 'Show code map'}</button>
             <button type="button" className="secondary" onClick={() => onSelect(item.id, 'sources')}>{report.evidence.length} sources</button>
           </div>
