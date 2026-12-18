@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 import json
 from time import monotonic
+from typing import Callable
 from uuid import UUID
 
 import httpx
@@ -27,6 +28,7 @@ class InvestigationContext:
     events: list[ToolEvent] = field(default_factory=list)
     hybrid_calls: int = 0
     auto_source_reads: int = 0
+    progress: Callable[[str, dict], None] | None = field(default=None, repr=False)
 
     def records(self, db):
         snapshot = db.get(Snapshot, self.snapshot_id)
@@ -35,6 +37,9 @@ class InvestigationContext:
         return snapshot, db.get(Repository, snapshot.repository_id)
 
     def call(self, name, arguments, function):
+        number = len(self.events) + 1
+        if self.progress is not None:
+            self.progress("tool_started", {"number": number, "tool": name})
         started = monotonic()
         ok = True
         try:
@@ -46,6 +51,9 @@ class InvestigationContext:
         self.events.append(ToolEvent(tool=name, arguments=arguments, ok=ok,
                                      duration_ms=int((monotonic() - started) * 1000),
                                      result_chars=len(json.dumps(result))))
+        if self.progress is not None:
+            self.progress("tool_finished", {"number": number, "tool": name, "ok": ok,
+                                             "duration_ms": self.events[-1].duration_ms})
         return result
 
     def search(self, query, mode):

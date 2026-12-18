@@ -65,28 +65,46 @@ def install_write_access(app, settings):
         request.state.public_write = True
         return await call_next(request)
 
-    @app.middleware('http')
-    async def owner_access(request: Request, call_next):
-        if protected and request.method not in SAFE_METHODS:
-            if not expected:
-                return JSONResponse({'detail': 'This demo is read-only.'}, status_code=403)
-            scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
-            if scheme.lower() == 'bearer' and compare_digest(supplied.encode(), expected.encode()):
-                return await call_next(request)
-            action = public_post_action(request.url.path) if request.method == 'POST' else None
-            # An incorrect supplied token is never silently treated as anonymous access.
-            if mode != 'public' or not action or request.headers.get('authorization'):
-                return JSONResponse({'detail': 'Owner access is required for this action.'}, status_code=401,
-                                    headers={'WWW-Authenticate': 'Bearer'})
-            if action == 'investigate':
-                # Single-process concurrency guard for the free-tier API instance.
-                if public_investigation_lock.locked():
-                    return JSONResponse({'detail': 'A public investigation is already running. Try again shortly.'},
-                                        status_code=429)
-                async with public_investigation_lock:
-                    return await admit_public(request, action, call_next)
-            return await admit_public(request, action, call_next)
-        return await call_next(request)
+    # A pure ASGI middleware awaits the entire response, not just its headers.
+    # This keeps the public concurrency guard held throughout a streamed investigation.
+    class OwnerAccess:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            if scope['type'] != 'http':
+                return await self.app(scope, receive, send)
+            request = Request(scope, receive=receive)
+
+            async def call_next(_request):
+                await self.app(scope, receive, send)
+
+            async def respond(response):
+                if response is not None:
+                    await response(scope, receive, send)
+
+            if protected and request.method not in SAFE_METHODS:
+                if not expected:
+                    return await respond(JSONResponse({'detail': 'This demo is read-only.'}, status_code=403))
+                scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
+                if scheme.lower() == 'bearer' and compare_digest(supplied.encode(), expected.encode()):
+                    return await call_next(request)
+                action = public_post_action(request.url.path) if request.method == 'POST' else None
+                # An incorrect supplied token is never silently treated as anonymous access.
+                if mode != 'public' or not action or request.headers.get('authorization'):
+                    return await respond(JSONResponse({'detail': 'Owner access is required for this action.'},
+                                                       status_code=401, headers={'WWW-Authenticate': 'Bearer'}))
+                if action == 'investigate':
+                    if public_investigation_lock.locked():
+                        return await respond(JSONResponse(
+                            {'detail': 'A public investigation is already running. Try again shortly.'},
+                            status_code=429))
+                    async with public_investigation_lock:
+                        return await respond(await admit_public(request, action, call_next))
+                return await respond(await admit_public(request, action, call_next))
+            return await call_next(request)
+
+    app.add_middleware(OwnerAccess)
 
     original_openapi = app.openapi
     def openapi():

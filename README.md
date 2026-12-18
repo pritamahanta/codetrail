@@ -495,6 +495,18 @@ and may spend quota again. There is no question cache or idempotency key yet.
 Reports are stored only on completion; there is no running-job history or automatic
 whole-investigation retry. A lost HTTP response can leave a saved report; check history before retrying.
 
+The same investigation POST accepts the exact header `Accept: text/event-stream`
+for live tool progress (JSON remains the default). SSE events are `started`,
+`tool_started`, `tool_finished`, `saving`, then one terminal `result` (the saved
+report) or `error` (status and detail). Keep-alive comments are sent during quiet
+periods. Validation/admission failures before streaming retain their HTTP status.
+Progress contains only tool names, sequence numbers, success and duration, not
+tool arguments or source text. Disconnecting does not cancel the bounded
+investigation; refresh history before submitting again. Public quotas, owner
+access, keyword-only public searches and the public concurrency guard also apply
+to streaming requests.
+
+
 History tests cover persistence across app restart, all three returned statuses,
 snapshot scoping, pagination, failure handling and migration preflight, using
 SQLite and mocked agent results. The migration suite upgrades/downgrades the

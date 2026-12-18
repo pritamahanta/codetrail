@@ -1,9 +1,14 @@
+import asyncio
+import json
 import tempfile
+from threading import Event
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -141,3 +146,135 @@ class InvestigationHistoryTests(unittest.TestCase):
             self.assertEqual(response.status_code, 503)
             self.assertIn('migration 0005', response.json()['detail'])
             agent.assert_not_called()
+
+    def parse_events(self, response):
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.headers['content-type'].startswith('text/event-stream'))
+        return [(frame.splitlines()[0].removeprefix('event: '),
+                 json.loads(frame.splitlines()[1].removeprefix('data: ')))
+                for frame in response.text.strip().split('\n\n') if frame.startswith('event: ')]
+
+    def test_stream_sends_progress_then_one_saved_result(self):
+        def run(*args, progress):
+            progress('tool_started', {'number': 1, 'tool': 'read_source'})
+            progress('tool_finished', {'number': 1, 'tool': 'read_source', 'ok': True, 'duration_ms': 1})
+            return self.result()
+
+        with TestClient(create_app(self.settings)) as client:
+            with patch('app.routes.investigations.investigate', side_effect=run) as agent:
+                response = client.post('/api' + self.endpoint, json={'question': 'Explain validation'},
+                                       headers={'Accept': 'text/event-stream'})
+            events = self.parse_events(response)
+            self.assertEqual([name for name, _ in events],
+                             ['started', 'tool_started', 'tool_finished', 'saving', 'result'])
+            self.assertEqual(client.get('/investigations/' + events[-1][1]['id']).json(), events[-1][1])
+            self.assertEqual(len(client.get(self.endpoint).json()['items']), 1)
+            agent.assert_called_once()
+
+    def test_stream_provider_failure_is_terminal_and_no_report_is_saved(self):
+        with TestClient(create_app(self.settings)) as client:
+            with patch('app.routes.investigations.investigate', side_effect=InvestigationFailure('Provider unavailable')):
+                response = client.post(self.endpoint, json={'question': 'Explain validation'},
+                                       headers={'Accept': 'text/event-stream'})
+            self.assertEqual(self.parse_events(response), [('started', {}),
+                             ('error', {'status': 503, 'detail': 'Provider unavailable'})])
+            self.assertEqual(client.get(self.endpoint).json()['items'], [])
+
+    def test_stream_preflight_returns_normal_http_error(self):
+        with TestClient(create_app(self.settings)) as client:
+            with patch('app.routes.investigations.investigate') as agent:
+                response = client.post(f'/snapshots/{self.pending_id}/investigations',
+                                       json={'question': 'Explain validation'},
+                                       headers={'Accept': 'text/event-stream'})
+            self.assertEqual(response.status_code, 409)
+            agent.assert_not_called()
+
+    def test_stream_public_concurrency_guard_holds_until_save(self):
+        settings = Settings(_env_file=None, environment='production', database_url=self.settings.database_url,
+                            write_token='private-owner-token', public_access_enabled=True,
+                            public_client_daily_investigations=2)
+        entered, release = Event(), Event()
+        headers = {'Accept': 'text/event-stream'}
+        payload = {'question': 'Explain validation', 'use_semantic': True}
+
+        def run(*args, progress=None):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError('Test timed out')
+            return self.result()
+
+        with TestClient(create_app(settings)) as client:
+            with patch('app.routes.investigations.investigate', side_effect=run) as agent:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    first = pool.submit(client.post, self.endpoint, json=payload, headers=headers)
+                    try:
+                        self.assertTrue(entered.wait(5))
+                        denied = client.post(self.endpoint, json=payload)
+                        self.assertEqual(denied.status_code, 429)
+                        self.assertIn('already running', denied.json()['detail'])
+                    finally:
+                        release.set()
+                    self.assertEqual(self.parse_events(first.result(5))[-1][0], 'result')
+                self.assertFalse(agent.call_args.args[2].use_semantic)
+                self.assertEqual(client.post(self.endpoint, json=payload).status_code, 200)
+                self.assertEqual(agent.call_count, 2)
+
+    def test_progress_is_live_and_disconnect_keeps_public_guard_until_saved(self):
+        settings = Settings(_env_file=None, environment='production', database_url=self.settings.database_url,
+                            write_token='private-owner-token', public_access_enabled=True,
+                            public_client_daily_investigations=2)
+        app = create_app(settings)
+        app.state.db_engine = self.engine
+        release = Event()
+        payload = {'question': 'Explain validation'}
+
+        def run(*args, progress=None):
+            progress('tool_started', {'number': 1, 'tool': 'read_source'})
+            if not release.wait(5):
+                raise RuntimeError('Test timed out')
+            progress('tool_finished', {'number': 1, 'tool': 'read_source', 'ok': True, 'duration_ms': 1})
+            return self.result()
+
+        async def scenario():
+            live, disconnected = asyncio.Event(), asyncio.Event()
+            body_sent = False
+            scope = {'type': 'http', 'asgi': {'version': '3.0', 'spec_version': '2.3'},
+                     'http_version': '1.1', 'scheme': 'http', 'method': 'POST',
+                     'path': self.endpoint, 'raw_path': self.endpoint.encode(),
+                     'query_string': b'', 'root_path': '', 'server': ('test', 80),
+                     'client': ('127.0.0.1', 12345),
+                     'headers': [(b'content-type', b'application/json'), (b'accept', b'text/event-stream')]}
+
+            async def receive():
+                nonlocal body_sent
+                if not body_sent:
+                    body_sent = True
+                    return {'type': 'http.request', 'body': json.dumps(payload).encode(), 'more_body': False}
+                await disconnected.wait()
+                return {'type': 'http.disconnect'}
+
+            async def send(message):
+                if message['type'] == 'http.response.body' and b'event: tool_started' in message.get('body', b''):
+                    live.set()
+
+            task = asyncio.create_task(app(scope, receive, send))
+            try:
+                # The actual ASGI body arrives while the provider is still blocked.
+                await asyncio.wait_for(live.wait(), 3)
+                self.assertFalse(task.done())
+                disconnected.set()
+                await asyncio.sleep(0.05)
+                self.assertFalse(task.done())
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+                    denied = await client.post(self.endpoint, json=payload)
+                    self.assertEqual(denied.status_code, 429)
+                    self.assertIn('already running', denied.json()['detail'])
+            finally:
+                release.set()
+                await asyncio.wait_for(task, 5)
+
+        with patch('app.routes.investigations.investigate', side_effect=run) as agent:
+            asyncio.run(scenario())
+            agent.assert_called_once()
+        with Session(self.engine) as db:
+            self.assertEqual(db.scalar(select(func.count()).select_from(InvestigationReport)), 1)

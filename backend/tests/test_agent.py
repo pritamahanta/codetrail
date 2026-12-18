@@ -76,7 +76,15 @@ class AgentTests(unittest.TestCase):
 
     def test_real_tool_loop_returns_source_and_trace(self):
         model, calls = self.scripted_model()
-        result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=model)
+        progress = []
+        result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=model,
+                             progress=lambda name, data: progress.append((name, data)))
+        self.assertEqual([name for name, _ in progress], ['tool_started', 'tool_finished'] * 3)
+        for i, tool in enumerate(['search_code', 'read_source', 'inspect_file']):
+            self.assertEqual(progress[i * 2][1], {'number': i + 1, 'tool': tool})
+            self.assertEqual(progress[i * 2 + 1][1]['tool'], tool)
+            self.assertTrue(progress[i * 2 + 1][1]['ok'])
+            self.assertNotIn('arguments', progress[i * 2 + 1][1])
         self.assertEqual(result.status, 'answered')
         self.assertEqual(result.model_requests, 4)
         self.assertEqual(len(calls), 4)

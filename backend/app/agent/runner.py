@@ -149,7 +149,7 @@ def build_agent(model):
     return agent
 
 
-def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settings, model=None) -> InvestigationResult:
+def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settings, model=None, *, progress=None) -> InvestigationResult:
     with Session(engine) as db:
         snapshot = db.get(Snapshot, snapshot_id)
         if snapshot is None or snapshot.status != 'ready':
@@ -161,7 +161,8 @@ def investigate(engine, snapshot_id: UUID, request: InvestigationRequest, settin
         if not key:
             raise InvestigationFailure('Set CODETRAIL_GEMINI_API_KEY in backend/.env')
         model = GoogleModel(settings.agent_model, provider=GoogleProvider(api_key=key))
-    context = InvestigationContext(engine, snapshot_id, key, request.use_semantic and embedded > 0)
+    context = InvestigationContext(engine, snapshot_id, key, request.use_semantic and embedded > 0,
+                                   progress=progress)
     usage = RunUsage()
     retry_model = TransientRetryModel(model)
     agent = build_agent(retry_model)
