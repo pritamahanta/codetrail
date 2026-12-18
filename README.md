@@ -535,6 +535,9 @@ formatting (inline code, emphasis, lists and fenced code). Raw HTML, arbitrary
 links and remote images from the model are not rendered as interactive content.
 Verified citation buttons remain separate. Answers can be copied with their
 citation IDs and source references; individual source windows can be copied verbatim.
+TypeScript source windows use syntax highlighting and inclusive repository line
+numbers when the content matches the recorded range. Exact inline code paths
+and contained line references link only to source windows cited by the claim.
 Opening snapshots, queuing indexing, and reading history do not call Gemini.
 Ready snapshots include a question form. It submits one new investigation,
 shows the returned answer and refreshes history. Semantic search is optional and

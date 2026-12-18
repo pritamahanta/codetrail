@@ -215,3 +215,23 @@ pre { background: #f1f4f8; border: 1px solid var(--border); border-radius: 6px; 
 .source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
 .source-actions a { margin: 0; }
 .source-actions .copy-button { font-size: 11px; padding: 4px 8px; margin-left: auto; }
+
+button.source-reference { background: transparent; color: var(--primary); border: 0; padding: 0; font: inherit; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.formatted-text .source-reference > code { color: var(--primary); text-decoration: underline; text-decoration-color: #9ab9f2; text-underline-offset: 2px; }
+.formatted-text .source-reference:hover > code { background: #e0ebfe; }
+.source-card.selected-source { border-color: #b4cbf4; }
+pre.source-code { padding: 7px 0; white-space: pre; background: #f7f9fc; color: #28384d; }
+.source-code > code { display: block; min-width: max-content; max-width: none; font: inherit; }
+.source-line { display: flex; min-height: 1.6em; }
+.source-line-number { flex: 0 0 auto; width: var(--source-gutter, 5ch); text-align: right; padding-right: 1ch; color: #7a8798; background: #f7f9fc;
+  border-right: 1px solid var(--border); user-select: none; position: sticky; left: 0; }
+.source-line-content { display: block; flex: 1; padding: 0 1ch; white-space: pre; tab-size: 4; }
+.source-line-focused { background: #e8effd; }
+.source-line-focused .source-line-number { background: #dce8fc; color: #285fc6; }
+.source-code .hljs-keyword,.source-code .hljs-selector-tag,.source-code .hljs-literal { color: #8442a1; }
+.source-code .hljs-string,.source-code .hljs-template-variable { color: #18734e; }
+.source-code .hljs-comment { color: #6e7f91; font-style: italic; }
+.source-code .hljs-number,.source-code .hljs-symbol { color: #a75b21; }
+.source-code .hljs-built_in,.source-code .hljs-type,.source-code .hljs-class { color: #176a91; }
+.source-code .hljs-title,.source-code .hljs-function { color: #2958b2; }
+.source-code .hljs-attr,.source-code .hljs-property { color: #855633; }

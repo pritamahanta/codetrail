@@ -29,7 +29,8 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
           {[['Findings', report.findings], ['Suggested changes', report.proposed_changes]].map(([title, claims]) =>
             claims.length > 0 && <section className="answer-section" key={title}>
               {title !== 'Findings' && <h4>{title}</h4>}
-              <ul>{claims.map((claim, index) => <li key={index}><FormattedText text={claim.text}>
+              <ul>{claims.map((claim, index) => <li key={index}><FormattedText text={claim.text} evidence={report.evidence} evidenceIds={claim.evidence_ids}
+                onReference={({ evidenceId, lineRange }) => onSelect(item.id, 'sources', evidenceId, lineRange)}>
                 <span className="citations">{claim.evidence_ids.map((id) => report.evidence.some((entry) => entry.evidence_id === id)
                   ? <button key={id} type="button" className="citation-link" onClick={() => onSelect(item.id, 'sources', id)} aria-label={`View source evidence ${id}`}>{id}</button>
                   : <span key={id} className="muted">{id} unavailable</span>)}</span>
@@ -118,8 +119,8 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
     if (transcript.current && next !== 0) transcript.current.scrollTop = 0;
   }
 
-  function selectReport(id, tab = 'map', evidenceId = '') {
-    setSelection({ id, tab, evidenceId });
+  function selectReport(id, tab = 'map', evidenceId = '', lineRange = null) {
+    setSelection({ id, tab, evidenceId, lineRange });
     setInspectorOpen(true);
     if (compactInspector) {
       requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -190,10 +191,10 @@ export default function History({ snapshotId, ready, writeEnabled, allowSemantic
       onToggle={() => setInspectorOpen((value) => !value)}
       value={panelWidths.right} max={panelWidths.rightMax} controls="investigation-inspector" onResize={onResizeInspector} />}
     <aside className="inspector-panel" id="investigation-inspector" ref={inspector} aria-label="Investigation details" hidden={!inspectorOpen}>
-      <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} tab={selection.tab}
-        evidenceId={selection.evidenceId} detailError={detailErrors[selection.id]} visible={inspectorOpen}
+      <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} selection={selection}
+        detailError={detailErrors[selection.id]} visible={inspectorOpen}
         onClose={() => { setInspectorOpen(false); inspectorToggle.current?.focus(); }}
-        onTab={(tab, evidenceId = '') => setSelection((current) => ({ ...current, tab, evidenceId }))} />
+        onTab={(tab, evidenceId = '') => setSelection((current) => ({ ...current, tab, evidenceId, lineRange: null }))} />
     </aside>
   </div>;
 }
