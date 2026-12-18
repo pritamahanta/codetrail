@@ -127,7 +127,7 @@ class AgentTests(unittest.TestCase):
     def test_search_loop_finalizes_without_evidence(self):
         def respond(messages, info):
             if info.function_tools:
-                part = ToolCallPart('search_code', {'query': 'validate'})
+                part = ToolCallPart('search_code', {'query': 'no_matching_identifier'})
             else:
                 part = ToolCallPart(info.output_tools[0].name, {
                     'status': 'insufficient_evidence',
@@ -139,7 +139,42 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result.model_requests, 5)
         self.assertEqual(len(result.tool_events), 4)
         self.assertEqual(result.findings, [])
+        self.assertEqual(result.evidence, [])
         self.assertTrue(result.uncertainties)
+
+    def test_search_provides_citable_source_without_an_extra_model_request(self):
+        calls = []
+
+        def respond(messages, info):
+            calls.append(messages)
+            if len(calls) == 1:
+                part = ToolCallPart('search_code', {'query': 'validate'})
+            else:
+                part = ToolCallPart(info.output_tools[0].name, {
+                    'status': 'answered',
+                    'findings': [{'text': 'validate returns whether n is positive.',
+                                  'evidence_ids': ['E1']}],
+                })
+            return ModelResponse(parts=[part])
+
+        result = investigate(self.engine, self.snapshot_id, self.request(), self.settings, model=FunctionModel(respond))
+        self.assertEqual(result.status, 'answered')
+        self.assertEqual(result.model_requests, 2)
+        self.assertEqual([event.tool for event in result.tool_events], ['search_code'])
+        self.assertEqual(result.evidence[0].file_id, self.file_id)
+        self.assertEqual(result.evidence[0].content, 'export function validate(n: number) {\n  return n > 0;\n}')
+        self.assertEqual(result.findings[0].evidence_ids, ['E1'])
+
+    def test_automatic_source_reads_are_bounded(self):
+        context = InvestigationContext(self.engine, self.snapshot_id, '', False)
+        for _ in range(4):
+            result = context.search_with_evidence('validate', 'keyword')
+            self.assertEqual(result['source_evidence']['evidence_id'], 'E1')
+        result = context.search_with_evidence('validate', 'keyword')
+        self.assertIsNone(result['source_evidence'])
+        self.assertTrue(result['items'])
+        self.assertEqual(len(context.evidence), 1)
+        self.assertEqual(context.auto_source_reads, 4)
 
     def test_finalization_reserves_a_citation_retry(self):
         calls = []

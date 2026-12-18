@@ -26,6 +26,7 @@ class InvestigationContext:
     evidence: dict[str, Evidence] = field(default_factory=dict)
     events: list[ToolEvent] = field(default_factory=list)
     hybrid_calls: int = 0
+    auto_source_reads: int = 0
 
     def records(self, db):
         snapshot = db.get(Snapshot, self.snapshot_id)
@@ -63,6 +64,22 @@ class InvestigationContext:
                         {'file_id': str(item.file_id), 'path': item.path, 'start_line': item.start_line,
                          'end_line': item.end_line, 'excerpt': item.content[:400]}
                         for item in result.items]}
+
+    def search_with_evidence(self, query, mode):
+        """Attach a verified source window to the top hit, not just an excerpt."""
+        result = self.search(query, mode)
+        result['source_evidence'] = None
+        if not result['items'] or self.auto_source_reads >= 4:
+            return result
+        hit = result['items'][0]
+        self.auto_source_reads += 1
+        try:
+            result['source_evidence'] = self.read(
+                UUID(hit['file_id']), hit.get('line', hit.get('start_line', 1)), 24,
+            )
+        except ValueError:
+            result['source_evidence_warning'] = 'Top hit could not be read; try another source window'
+        return result
 
     def read(self, file_id, start_line, limit):
         with Session(self.engine) as db:

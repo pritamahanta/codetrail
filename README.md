@@ -428,7 +428,10 @@ step until it returns structured findings, proposed changes, and uncertainties.
 Proposed changes are text only; this agent does not modify or execute code.
 Repository source and tool results are sent to Gemini during the investigation.
 
-Each finding/change must cite evidence IDs issued by read_source. The response
+Each finding/change must cite evidence IDs issued by read_source or the verified
+source_evidence window attached to search_code's top hit (at most four automatic
+24-line reads per investigation, with the same source-size and snapshot checks).
+Search excerpts and import metadata alone are not citable. The response
 includes those source windows, immutable commit URLs, and tool names/arguments,
 success flags, durations and result sizes. Invented evidence IDs trigger a retry.
 This validates citation provenance, not whether each claim follows logically from
