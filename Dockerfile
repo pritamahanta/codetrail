@@ -5,6 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./frontend/
 RUN npm ci --prefix frontend --include=dev --ignore-scripts
 COPY frontend/index.html frontend/vite.config.js ./frontend/
 COPY frontend/src ./frontend/src
+COPY frontend/public ./frontend/public
 RUN npm run build --prefix frontend
 COPY backend/analyzer/package.json backend/analyzer/package-lock.json ./analyzer/
 RUN npm ci --prefix analyzer --omit=dev --ignore-scripts
