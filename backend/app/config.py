@@ -30,3 +30,8 @@ class Settings(BaseSettings):
     write_token: SecretStr = SecretStr('')
     frontend_dir: Path | None = None
     demo_snapshot_id: UUID | None = None
+    public_access_enabled: bool = False
+    public_daily_analyses: int = Field(default=5, ge=1, le=100)
+    public_daily_investigations: int = Field(default=10, ge=1, le=200)
+    public_client_daily_analyses: int = Field(default=2, ge=1, le=20)
+    public_client_daily_investigations: int = Field(default=2, ge=1, le=20)

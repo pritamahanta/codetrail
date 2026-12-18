@@ -8,6 +8,7 @@ test('public visitors cannot start protected work from the UI', () => {
   assert.equal(canWrite({ write_access: 'owner' }, false), false);
   assert.equal(canWrite({ write_access: 'owner' }, true), true);
   assert.equal(canWrite({ write_access: 'open' }, false), true);
+  assert.equal(canWrite({ write_access: 'public' }, false), true);
 });
 
 test('prefer an answered report to an incomplete one, with sensible fallbacks', () => {

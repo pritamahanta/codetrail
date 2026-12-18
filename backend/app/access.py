@@ -1,20 +1,69 @@
+from asyncio import Lock
 from hmac import compare_digest
+from uuid import UUID
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
+
+from app.services.public_quota import PublicQuotaExceeded, reserve_public_quota
 
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
+PUBLIC_POST_ROUTES = {
+    '/repositories', '/repositories/{repository_id}/snapshots',
+    '/snapshots/{snapshot_id}/index', '/snapshots/{snapshot_id}/investigations',
+}
 
 
 def write_access_mode(settings):
     if settings.write_token.get_secret_value():
-        return 'owner'
+        return 'public' if settings.public_access_enabled else 'owner'
     return 'read_only' if settings.environment == 'production' else 'open'
+
+
+def public_post_action(path: str) -> str | None:
+    if path.startswith('/api/'):
+        path = path[4:]
+    if path == '/repositories':
+        return 'register'
+    parts = path.split('/')
+    if len(parts) != 4 or parts[0] != '':
+        return None
+    try:
+        UUID(parts[2])
+    except ValueError:
+        return None
+    return {
+        ('repositories', 'snapshots'): 'snapshot',
+        ('snapshots', 'index'): 'index',
+        ('snapshots', 'investigations'): 'investigate',
+    }.get((parts[1], parts[3]))
 
 
 def install_write_access(app, settings):
     expected = settings.write_token.get_secret_value()
-    protected = write_access_mode(settings) != 'open'
+    mode = write_access_mode(settings)
+    protected = mode != 'open'
+    public_investigation_lock = Lock()
+
+    async def admit_public(request, action, call_next):
+        investigation = action == 'investigate'
+        global_limit = settings.public_daily_investigations if investigation else settings.public_daily_analyses
+        client_limit = settings.public_client_daily_investigations if investigation else settings.public_client_daily_analyses
+        # Use the address supplied by the ASGI server; do not parse user-controlled forwarding headers.
+        client_host = request.client.host if request.client else 'unknown'
+        try:
+            await run_in_threadpool(reserve_public_quota, request.app.state.db_engine, action,
+                                    client_host, global_limit, client_limit)
+        except PublicQuotaExceeded as exc:
+            scope = 'Application-wide' if str(exc) == 'global' else 'Visitor'
+            return JSONResponse({'detail': f'{scope} daily public limit reached for {action}. '
+                                           'Try again after midnight UTC.'}, status_code=429)
+        except SQLAlchemyError:
+            return JSONResponse({'detail': 'Public usage limits are temporarily unavailable.'}, status_code=503)
+        request.state.public_write = True
+        return await call_next(request)
 
     @app.middleware('http')
     async def owner_access(request: Request, call_next):
@@ -22,9 +71,21 @@ def install_write_access(app, settings):
             if not expected:
                 return JSONResponse({'detail': 'This demo is read-only.'}, status_code=403)
             scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
-            if scheme.lower() != 'bearer' or not compare_digest(supplied.encode(), expected.encode()):
+            if scheme.lower() == 'bearer' and compare_digest(supplied.encode(), expected.encode()):
+                return await call_next(request)
+            action = public_post_action(request.url.path) if request.method == 'POST' else None
+            # An incorrect supplied token is never silently treated as anonymous access.
+            if mode != 'public' or not action or request.headers.get('authorization'):
                 return JSONResponse({'detail': 'Owner access is required for this action.'}, status_code=401,
                                     headers={'WWW-Authenticate': 'Bearer'})
+            if action == 'investigate':
+                # Single-process concurrency guard for the free-tier API instance.
+                if public_investigation_lock.locked():
+                    return JSONResponse({'detail': 'A public investigation is already running. Try again shortly.'},
+                                        status_code=429)
+                async with public_investigation_lock:
+                    return await admit_public(request, action, call_next)
+            return await admit_public(request, action, call_next)
         return await call_next(request)
 
     original_openapi = app.openapi
@@ -39,5 +100,10 @@ def install_write_access(app, settings):
                 for method, operation in path.items():
                     if method.upper() not in SAFE_METHODS and isinstance(operation, dict):
                         operation['security'] = [{'OwnerToken': []}]
+            if mode == 'public':
+                for path in PUBLIC_POST_ROUTES:
+                    post = schema['paths'].get(path, {}).get('post')
+                    if post is not None:
+                        post['security'] = [{}, {'OwnerToken': []}]
         return schema
     app.openapi = openapi

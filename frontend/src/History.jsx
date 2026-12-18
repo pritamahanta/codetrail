@@ -50,7 +50,7 @@ function Report({ id }) {
   </article>;
 }
 
-export default function History({ snapshotId, ready, writeEnabled, onRunningChange }) {
+export default function History({ snapshotId, ready, writeEnabled, allowSemantic, onRunningChange }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -75,7 +75,7 @@ export default function History({ snapshotId, ready, writeEnabled, onRunningChan
   return <section className="panel">
     <div className="section-heading"><h2>Investigations</h2>
       <button className="secondary" onClick={() => setRevision((n) => n + 1)}>Refresh history</button></div>
-    {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} onSaved={showSaved} onRunningChange={onRunningChange} />
+    {writeEnabled ? <Ask snapshotId={snapshotId} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved} onRunningChange={onRunningChange} />
       : <p className="muted">Explore the saved questions and their source-backed answers. Starting new investigations requires owner access.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {!page && !error && <p role="status">Loading history…</p>}

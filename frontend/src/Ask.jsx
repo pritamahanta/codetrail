@@ -7,7 +7,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, ready, onSaved, onRunningChange }) {
+export default function Ask({ snapshotId, ready, allowSemantic, onSaved, onRunningChange }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -26,7 +26,7 @@ export default function Ask({ snapshotId, ready, onSaved, onRunningChange }) {
     setRunning(true); onRunningChange(true); setError('');
     try {
       const report = await post(`/snapshots/${snapshotId}/investigations`, {
-        question: text, use_semantic: semantic,
+        question: text, use_semantic: allowSemantic && semantic,
       }, { timeoutMs: 120000, signal: controller.current.signal });
       onSaved(report);
     } catch (error) {
@@ -45,12 +45,13 @@ export default function Ask({ snapshotId, ready, onSaved, onRunningChange }) {
     <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
       <button className="secondary" type="button" key={example} disabled={!ready || running}
         onClick={() => setQuestion(example)}>{example}</button>)}</div>
-    <details><summary>Search settings</summary>
+    {allowSemantic && <details><summary>Search settings</summary>
       <label className="checkbox"><input type="checkbox" checked={semantic} disabled={!ready || running}
         onChange={(event) => setSemantic(event.target.checked)} />Use semantic search when embeddings are available</label>
-    </details>
+    </details>}
     <p className="muted small" id="question-help">{ready
-      ? 'Uses AI to investigate this fixed repository version. No code is modified.'
+      ? allowSemantic ? 'Uses AI to investigate this fixed repository version. No code is modified.'
+        : 'Public investigations use keyword search and are saved publicly. Daily limits apply.'
       : 'Wait for repository analysis to finish before asking a question.'}</p>
     <button className="ask-submit" disabled={!ready || running}>{running ? 'Investigating…' : 'Investigate'}</button>
     {running && <p role="status" className="notice">Investigating this commit. Keep this page open; the report will appear when the request finishes.</p>}

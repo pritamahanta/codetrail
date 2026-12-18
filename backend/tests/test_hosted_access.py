@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from sqlalchemy.exc import SQLAlchemyError
 
 from fastapi.testclient import TestClient
 
@@ -36,6 +37,9 @@ class HostedAccessTests(unittest.TestCase):
             ({'environment': 'production'}, 'read_only'),
             ({'environment': 'production', 'write_token': 'private-owner-token'}, 'owner'),
             ({'write_token': 'private-owner-token'}, 'owner'),
+            ({'environment': 'production', 'public_access_enabled': True,
+              'write_token': 'private-owner-token'}, 'public'),
+            ({'environment': 'production', 'public_access_enabled': True}, 'read_only'),
         ]:
             with self.subTest(mode=mode), TestClient(create_app(self.settings(
                 demo_snapshot_id=demo_id, **overrides,
@@ -51,6 +55,36 @@ class HostedAccessTests(unittest.TestCase):
     def test_workspace_config_without_demo(self):
         with TestClient(create_app(self.settings())) as client:
             self.assertIsNone(client.get('/api/workspace-config').json()['demo_snapshot_id'])
+
+    def test_public_writes_are_opt_in_bounded_and_owner_bypasses_quota(self):
+        settings = self.settings(environment='production', write_token='private-owner-token',
+                                 public_access_enabled=True, public_client_daily_analyses=1)
+        with TestClient(create_app(settings)) as client:
+            payload = {'url': 'https://github.com/example/demo'}
+            self.assertEqual(client.post('/api/repositories', json=payload).status_code, 201)
+            self.assertEqual(client.post('/repositories', json=payload).status_code, 429)
+            self.assertEqual(client.post('/api/repositories', json=payload,
+                                         headers={'Authorization': 'Bearer wrong'}).status_code, 401)
+            self.assertEqual(client.post('/repositories', json=payload,
+                                         headers={'Authorization': 'Bearer private-owner-token'}).status_code, 200)
+            self.assertEqual(client.post('/api/snapshots/12345678-1234-4123-8123-123456789abc/search',
+                                         json={'query': 'test'}).status_code, 401)
+            self.assertEqual(client.get('/api/health').status_code, 200)
+            security = client.get('/openapi.json').json()['paths']['/repositories']['post']['security']
+            self.assertEqual(security, [{}, {'OwnerToken': []}])
+        # Restarting the API does not reset the admission counters.
+        with TestClient(create_app(settings)) as client:
+            self.assertEqual(client.post('/api/repositories', json=payload).status_code, 429)
+
+    def test_public_write_fails_closed_when_quota_storage_is_unavailable(self):
+        settings = self.settings(environment='production', write_token='private-owner-token',
+                                 public_access_enabled=True)
+        with TestClient(create_app(settings)) as client, patch('app.access.reserve_public_quota',
+                                                              side_effect=SQLAlchemyError()):
+            self.assertEqual(client.post('/repositories', json={'url': 'https://github.com/example/demo'}).status_code, 503)
+            self.assertEqual(client.get('/health').status_code, 200)
+            self.assertEqual(client.post('/repositories', json={'url': 'https://github.com/example/demo'},
+                                         headers={'Authorization': 'Bearer private-owner-token'}).status_code, 201)
 
     def test_production_without_token_is_read_only_before_provider_execution(self):
         with TestClient(create_app(self.settings(environment='production'))) as client:

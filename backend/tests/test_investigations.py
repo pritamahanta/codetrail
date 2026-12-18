@@ -72,6 +72,22 @@ class InvestigationHistoryTests(unittest.TestCase):
             self.assertNotIn('evidence', history['items'][0])
             self.assertNotIn('tool_events', history['items'][0])
 
+    def test_public_agent_cannot_use_semantic_and_owner_can(self):
+        settings = Settings(_env_file=None, environment='production', database_url=self.settings.database_url,
+                            write_token='private-owner-token', public_access_enabled=True,
+                            public_client_daily_investigations=1)
+        with patch('app.routes.investigations.investigate', return_value=self.result()) as agent:
+            with TestClient(create_app(settings)) as client:
+                body = {'question': 'Explain validation', 'use_semantic': True}
+                self.assertEqual(client.post(self.endpoint, json=body).status_code, 200)
+                self.assertFalse(agent.call_args.args[2].use_semantic)
+                self.assertEqual(client.post('/api' + self.endpoint, json=body).status_code, 429)
+                self.assertEqual(agent.call_count, 1)
+                self.assertEqual(client.post(self.endpoint, json=body,
+                                             headers={'Authorization': 'Bearer private-owner-token'}).status_code, 200)
+                self.assertTrue(agent.call_args.args[2].use_semantic)
+                self.assertEqual(agent.call_count, 2)
+
     def test_all_returned_statuses_are_saved_and_history_is_scoped_and_paginated(self):
         expected = set()
         with Session(self.engine) as db:

@@ -20,6 +20,7 @@ export default function App() {
   const [config, setConfig] = useState(null);
   const [configError, setConfigError] = useState('');
   const writeEnabled = canWrite(config, ownerSet);
+  const anonymousPublic = config?.write_access === 'public' && !ownerSet;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,6 +108,7 @@ export default function App() {
           {!config && !configError && <p role="status" className="muted">Loading workspace settings…</p>}
           {configError && <p className="error" role="alert">Could not load workspace settings. Refresh this page to try again.</p>}
           {writeEnabled && <><h2>Analyze a repository</h2><p className="muted">Connect a public GitHub repository. CodeTrail supports TypeScript (.ts) source.</p>
+          {anonymousPublic && <p className="muted small">Free public access has daily limits. Repositories, questions and saved answers are public; do not submit private information.</p>}
           <form onSubmit={connect}><label htmlFor="repository">GitHub URL</label>
             <input id="repository" type="url" required placeholder="https://github.com/owner/repository" value={url} onChange={(e) => setUrl(e.target.value)} disabled={locked} />
             <button disabled={locked}>{busy === 'connect' ? 'Preparing repository…' : 'Analyze repository'}</button></form></>}
@@ -114,8 +116,8 @@ export default function App() {
           <form onSubmit={reopen}><label htmlFor="snapshot">Snapshot ID</label>
             <input id="snapshot" required placeholder="Snapshot UUID" value={snapshotInput} onChange={(e) => setSnapshotInput(e.target.value)} disabled={locked} />
             <button className="secondary" disabled={locked}>Open repository version</button></form></details>
-          {config?.write_access === 'owner' && <details><summary>Owner settings</summary>
-            <p className="muted small">New analyses and AI investigations require owner access to protect API quota. Saved results are public.</p>
+          {['owner', 'public'].includes(config?.write_access) && <details><summary>Owner settings</summary>
+            <p className="muted small">{config.write_access === 'public' ? 'Owner access bypasses public-use quotas and enables semantic retrieval.' : 'New analyses and AI investigations require owner access to protect API quota. Saved results are public.'}</p>
             <form onSubmit={(event) => {
             event.preventDefault(); setOwnerToken(tokenInput.trim()); setOwnerSet(true); setTokenInput('');
           }}>
@@ -146,7 +148,7 @@ export default function App() {
             {snapshot.error && <p className="error">{snapshot.error}</p>}
             {writeEnabled && snapshot.status !== 'ready' && <button disabled={locked || snapshot.status === 'indexing'} onClick={index}>{busy === 'index' ? 'Queuing…' : snapshot.status === 'indexing' ? 'Analyzing…' : snapshot.status === 'failed' ? 'Retry analysis' : 'Start analysis'}</button>}
             <p className="muted small">{snapshot.status === 'ready' ? 'Source code is ready to explore.' : 'Repository analysis status refreshes automatically while pending or running.'}</p>
-          </section><History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy} writeEnabled={writeEnabled} onRunningChange={setInvestigating} /></>}
+          </section><History key={snapshot.id} snapshotId={snapshot.id} ready={snapshot.status === 'ready' && !busy} writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating} /></>}
         </div>
       </div>
     </main>

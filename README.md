@@ -684,6 +684,35 @@ The UI hides protected controls from visitors, but server-side write authorizati
 remains authoritative. Semantic search is requested by default when available
 and can be disabled under Search settings.
 
+### Limited public use
+
+Set CODETRAIL_PUBLIC_ACCESS_ENABLED=true alongside a configured owner token to
+allow anonymous repository registration, snapshot creation, indexing, and
+investigations. The default is false; production without an owner token remains
+read-only. Other write endpoints, including direct hybrid search, still require
+the owner token. An incorrect supplied token is rejected, not treated as public.
+Anonymous investigations use keyword retrieval only; owner investigations retain
+hybrid retrieval. Repositories, questions and saved reports are publicly readable.
+
+Daily quotas count admitted attempts, including later failures, and reset at
+midnight UTC. Defaults (all configurable):
+
+- CODETRAIL_PUBLIC_DAILY_ANALYSES=5: global daily limit separately for each of
+  registration, snapshot creation and indexing.
+- CODETRAIL_PUBLIC_CLIENT_DAILY_ANALYSES=2: same limits per server-observed client address.
+- CODETRAIL_PUBLIC_DAILY_INVESTIGATIONS=10: global daily investigation limit.
+- CODETRAIL_PUBLIC_CLIENT_DAILY_INVESTIGATIONS=2: daily investigations per client.
+
+Migration 0006 creates durable PostgreSQL counters. Both global and per-client
+limits are reserved atomically before expensive work; a rejected request rolls
+back both reservations. Quota storage failure rejects public writes (503).
+Public quota exhaustion returns 429; valid owner access bypasses these public
+limits. Raw addresses are not saved in the quota table; day-specific hashes are
+pseudonymous, and users behind a shared address may share their daily limit.
+The single API process also admits only one public investigation at a time.
+These are application admission controls, not provider billing caps; maintain
+appropriate provider limits and disable public access if abuse is observed.
+
 ## Container setup
 
 Dockerfile builds the frontend and analyzer in a Node 24 stage, then runs the

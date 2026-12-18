@@ -18,6 +18,9 @@ router = APIRouter(tags=['investigations'])
 def create_investigation(snapshot_id: UUID, payload: InvestigationRequest, request: Request) -> SavedInvestigation:
     """Run a bounded investigation and save the returned report."""
     engine = request.app.state.db_engine
+    # Anonymous users may use keyword retrieval, but cannot spend embedding-query quota.
+    if getattr(request.state, 'public_write', False):
+        payload = payload.model_copy(update={'use_semantic': False})
     try:
         with Session(engine) as db:
             snapshot = db.get(Snapshot, snapshot_id)
