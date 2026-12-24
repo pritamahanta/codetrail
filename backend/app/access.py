@@ -98,6 +98,9 @@ def install_write_access(app, settings):
                 if response is not None:
                     await response(scope, receive, send)
 
+            # Login logout is independently protected by the session and Origin check.
+            if settings.auth_enabled and request.method == 'POST' and request.url.path in {'/auth/logout', '/api/auth/logout'}:
+                return await call_next(request)
             if protected and request.method not in SAFE_METHODS:
                 if not expected:
                     return await respond(JSONResponse({'detail': 'This demo is read-only.'}, status_code=403))
@@ -137,6 +140,8 @@ def install_write_access(app, settings):
                 for method, operation in path.items():
                     if method.upper() not in SAFE_METHODS and isinstance(operation, dict):
                         operation['security'] = [{'OwnerToken': []}]
+            if settings.auth_enabled:
+                schema['paths']['/auth/logout']['post'].pop('security', None)
             if mode == 'public':
                 rename = schema['paths'].get('/chat-sessions/{chat_id}', {}).get('patch')
                 if rename is not None:

@@ -514,7 +514,7 @@ in legacy history or readable with only a report ID.
 
 The chat API accepts a 32-byte random browser key encoded as 64 lowercase
 hex characters in the `X-CodeTrail-Chat-Key` header. Treat it as a bearer
-credential; never put it in URLs or logs. There is no account login or
+credential; never put it in URLs or logs. Browser-key chats do not yet use account login or
 cross-device recovery. The browser UI persists this key locally. Clearing site data removes access to those chats.
 - GET /chat-sessions?offset=0&limit=20 lists the browser's saved sessions.
 - PATCH /chat-sessions/{id} with `{"title":"New name"}` renames an owned session.
@@ -536,6 +536,36 @@ access checks: that code could expose scoped reports. Schema downgrade is
 blocked once sessions exist.
 
 
+
+### Optional Google account login (backend foundation)
+
+Migration 0008 adds accounts and server-side login sessions. Google OpenID
+Connect authenticates users by its stable subject identifier, not their email.
+The app issues a seven-day HttpOnly session cookie and stores only its hash in
+the database. Logout revokes the session. Google tokens are not persisted.
+
+This step does not yet connect account identity to chat ownership or change the
+frontend. Keep hosted authentication disabled until that integration is ready.
+Existing browser-key chats and the public demo are unchanged.
+
+To test locally, create a Google OAuth **Web application** client and register
+the exact callback URL `http://127.0.0.1:5173/api/auth/google/callback`.
+For deployment the callback is `https://YOUR_HOST/api/auth/google/callback`.
+Set all four values in the backend environment:
+
+```dotenv
+CODETRAIL_GOOGLE_OAUTH_CLIENT_ID=your-client-id
+CODETRAIL_GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
+CODETRAIL_AUTH_ORIGIN=http://127.0.0.1:5173
+CODETRAIL_AUTH_FLOW_SECRET=your-random-secret
+```
+
+Generate the flow secret using `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+Use the exact HTTPS frontend origin in production. Never commit credentials.
+Upgrade Alembic to head before enabling login. With the local backend and Vite
+running, open `http://127.0.0.1:5173/api/auth/google/login` in the browser.
+After the redirect, `/api/auth/me` returns the signed-in account. Logout uses
+POST `/api/auth/logout` from the configured origin.
 
 History tests cover persistence across app restart, all three returned statuses,
 snapshot scoping, pagination, failure handling and migration preflight, using
