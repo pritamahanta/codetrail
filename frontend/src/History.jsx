@@ -51,7 +51,7 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
   </article>;
 }
 
-export default function History({ snapshotId, view, chatKey, onSavedReport, onNewChat, canStartChat, ready, writeEnabled, allowSemantic, onRunningChange, inspectorOpen, setInspectorOpen, compactInspector, inspectorToggle, panelWidths, onResizeInspector }) {
+export default function History({ snapshotId, view, chatKey, accountScope, signInRequired, onSignIn, onSavedReport, onNewChat, canStartChat, ready, writeEnabled, allowSemantic, onRunningChange, inspectorOpen, setInspectorOpen, compactInspector, inspectorToggle, panelWidths, onResizeInspector }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(null);
@@ -84,8 +84,8 @@ export default function History({ snapshotId, view, chatKey, onSavedReport, onNe
       try {
         const scoped = view.mode === 'saved';
         const base = `/snapshots/${snapshotId}/investigations?offset=${offset}&limit=${HISTORY_PAGE_SIZE}`;
-        const fetchHistory = (path) => scoped ? chatApi(path, chatKey, { signal: controller.signal })
-          : api(path, { signal: controller.signal });
+        const fetchHistory = (path) => scoped ? chatApi(path, chatKey, { signal: controller.signal, accountScope })
+          : api(path, { signal: controller.signal, accountScope });
         const result = await fetchHistory(base + (scoped ? `&chat_session_id=${encodeURIComponent(view.id)}` : ''));
         if (controller.signal.aborted) return;
         // Touch visible cached reports so newly loaded details cannot evict them.
@@ -119,7 +119,7 @@ export default function History({ snapshotId, view, chatKey, onSavedReport, onNe
     }
     load();
     return () => controller.abort();
-  }, [snapshotId, view.mode, view.id, chatKey, offset, revision]);
+  }, [snapshotId, view.mode, view.id, chatKey, accountScope, offset, revision]);
 
   useEffect(() => {
     if (transcript.current && followBottom.current && (offset === 0 || pendingQuestion)) {
@@ -197,12 +197,13 @@ export default function History({ snapshotId, view, chatKey, onSavedReport, onNe
             <div className="answer-content"><strong>CodeTrail</strong><LiveProgress progress={progress} /></div></div>
         </article>}
       </div>
-      {writeEnabled && view.mode !== 'shared' ? <Ask snapshotId={snapshotId} view={view} chatKey={chatKey} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
+      {writeEnabled && view.mode !== 'shared' ? <Ask snapshotId={snapshotId} view={view} chatKey={chatKey} accountScope={accountScope} ready={ready} allowSemantic={allowSemantic} onSaved={showSaved}
         showExamples={!page?.items.length && !pendingQuestion} onRunningChange={onRunningChange} historyControls={historyControls}
         onProgress={(name, payload) => setProgress((current) => reduceProgress(current, name, payload))}
         onPendingChange={(value) => { if (value) { followBottom.current = true; } setProgress(initialProgress()); setPendingQuestion(value); }} />
         : <div className="read-only-composer muted small">{historyControls}
-          <p>{view.mode === 'shared' ? 'Shared repository history is read-only here.' : 'Chat submission is unavailable.'}</p>
+          <p>{signInRequired ? 'Sign in to start a private investigation.' : view.mode === 'shared' ? 'Shared repository history is read-only here.' : 'Chat submission is unavailable.'}</p>
+          {signInRequired && <button className="secondary" type="button" onClick={onSignIn}>Sign in with Google</button>}
           {view.mode === 'shared' && canStartChat && <button className="secondary" type="button" onClick={onNewChat}>Start a new chat</button>}</div>}
     </section>
     {!compactInspector && <PanelRail side="right" open={inspectorOpen} toggleRef={inspectorToggle}

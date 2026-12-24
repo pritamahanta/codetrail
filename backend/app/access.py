@@ -2,13 +2,13 @@ from asyncio import Lock
 from hmac import compare_digest
 from uuid import UUID
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.services.auth import current_user, session_cookie
+from app.services.auth import ACCOUNT_SCOPE_HEADER, check_account_scope, current_user, session_cookie
 from app.services.public_quota import PublicQuotaExceeded, reserve_public_quota
 
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
@@ -66,7 +66,9 @@ def install_write_access(app, settings):
 
     def valid_account(request):
         with Session(request.app.state.db_engine) as db:
-            return current_user(db, request.cookies.get(session_cookie(settings))) is not None
+            user = current_user(db, request.cookies.get(session_cookie(settings))) if settings.auth_enabled else None
+            check_account_scope(request, user)
+            return user is not None
 
     async def admit_public(request, action, call_next):
         investigation = action == 'investigate'
@@ -104,6 +106,18 @@ def install_write_access(app, settings):
                 if response is not None:
                     await response(scope, receive, send)
 
+            # Reject stale tabs before they can use a different account's cookie.
+            # The routes also recheck ownership; this header is not a credential.
+            if request.headers.get(ACCOUNT_SCOPE_HEADER) is not None:
+                try:
+                    signed_in = await run_in_threadpool(valid_account, request)
+                except HTTPException as exc:
+                    return await respond(JSONResponse({'detail': exc.detail}, status_code=exc.status_code,
+                                                       headers=exc.headers))
+                except SQLAlchemyError:
+                    return await respond(JSONResponse({'detail': 'Account storage unavailable'}, status_code=503))
+            else:
+                signed_in = None
             # Login logout is independently protected by the session and Origin check.
             if settings.auth_enabled and request.method == 'POST' and request.url.path in {'/auth/logout', '/api/auth/logout'}:
                 return await call_next(request)
@@ -117,7 +131,10 @@ def install_write_access(app, settings):
             # analysis writes require login unless authorized by the owner token.
             if settings.auth_enabled and (rename or action == 'investigate' or (action and not owner_token)):
                 try:
-                    signed_in = await run_in_threadpool(valid_account, request)
+                    if signed_in is None:
+                        signed_in = await run_in_threadpool(valid_account, request)
+                except HTTPException as exc:
+                    return await respond(JSONResponse({'detail': exc.detail}, status_code=exc.status_code, headers=exc.headers))
                 except SQLAlchemyError:
                     return await respond(JSONResponse({'detail': 'Account storage unavailable'}, status_code=503))
                 if not signed_in:

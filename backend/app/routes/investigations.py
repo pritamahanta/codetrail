@@ -87,8 +87,9 @@ def get_investigation(investigation_id: UUID, request: Request, response: Respon
         if report is None:
             raise HTTPException(404, 'Investigation not found')
         if report.chat_session_id is not None:
+            owner = resolve_owner(db, request, chat_key)
             try:
-                owned_chat(db, report.chat_session_id, resolve_owner(db, request, chat_key), report.snapshot_id)
+                owned_chat(db, report.chat_session_id, owner, report.snapshot_id)
             except HTTPException as exc:
                 raise HTTPException(404, 'Investigation not found') from exc
         return saved_result(report)

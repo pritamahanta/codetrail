@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, chatApi, post, rememberedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
+import { api, chatApi, post, rememberedSnapshot, sharedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
 import History from './History.jsx';
 import ChatSidebar from './ChatSidebar.jsx';
 import { browserChatIdentity, rememberedChatView, rememberChatView } from './chatSessions.js';
 import { useChatSessions } from './useChatSessions.js';
 import AppearanceMenu from './AppearanceMenu.jsx';
-import { useTheme } from './useTheme.js';
+import AccountGate from './AccountGate.jsx';
+import AccountMenu from './AccountMenu.jsx';
+import { accountScope, accountAllowsWrite } from './auth.js';
 import { workspaceShortcut } from './appearance.js';
 import { usePanelVisibility } from './usePanelVisibility.js';
 import { usePanelWidths } from './usePanelWidths.js';
@@ -16,14 +18,20 @@ import { canWrite, mergeRecentVersions } from './workspace.js';
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
 
 export default function App() {
-  const [theme, setTheme] = useTheme();
+  return <AccountGate Workspace={Workspace} />;
+}
+
+function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
+  const scope = accountScope(auth);
+  const account = !!auth.user;
+  const signInRequired = auth.enabled && !account;
   const [url, setUrl] = useState('');
-  const [snapshotInput, setSnapshotInput] = useState(rememberedSnapshot);
-  const [activeId, setActiveId] = useState(rememberedSnapshot);
-  const [identity] = useState(browserChatIdentity);
-  const [view, setView] = useState(() => rememberedChatView(rememberedSnapshot()));
-  const chats = useChatSessions(identity.key);
-  const [recent, setRecent] = useState(rememberedVersions);
+  const [snapshotInput, setSnapshotInput] = useState(account ? sharedSnapshot : rememberedSnapshot);
+  const [activeId, setActiveId] = useState(account ? sharedSnapshot : rememberedSnapshot);
+  const [identity] = useState(() => account ? { key: '', error: '' } : browserChatIdentity());
+  const [view, setView] = useState(() => account ? { mode: 'shared', id: '', title: '', key: 0 } : rememberedChatView(rememberedSnapshot()));
+  const chats = useChatSessions(identity.key, scope);
+  const [recent, setRecent] = useState(() => account ? [] : rememberedVersions());
   const [loaded, setLoaded] = useState(null);
   const snapshot = loaded?.snapshot.id === activeId ? loaded.snapshot : null;
   const repository = snapshot ? loaded.repository : null;
@@ -44,12 +52,12 @@ export default function App() {
   const [panelWidths, resizePanel] = usePanelWidths(
     sidebarOpen && !compactSidebar, !!snapshot && inspectorOpen && !compactInspector,
     Number(!compactSidebar) + Number(!!snapshot && !compactInspector));
-  const writeEnabled = canWrite(config, ownerSet);
+  const writeEnabled = canWrite(config, ownerSet) && accountAllowsWrite(auth);
   const anonymousPublic = config?.write_access === 'public' && !ownerSet;
   const canStartChat = !!snapshot && writeEnabled && chats.ready;
   const currentChat = chats.items.find((item) => item.id === view.id);
   const displayView = currentChat ? { ...view, title: currentChat.title } : view;
-  useEffect(() => { if (activeId) rememberChatView(activeId, view); }, [activeId, view]);
+  useEffect(() => { if (activeId && !account) rememberChatView(activeId, view); }, [activeId, view, account]);
 
   const toggleRepositories = useCallback(() => {
     if (sidebarOpen && document.getElementById('repository-sidebar')?.contains(document.activeElement)) sidebarToggle.current?.focus();
@@ -89,7 +97,7 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => { storeVersions(recent); }, [recent]);
+  useEffect(() => { if (!account) storeVersions(recent); }, [recent, account]);
 
   useEffect(() => {
     setError('');
@@ -105,13 +113,13 @@ export default function App() {
         setRecent((items) => mergeRecentVersions(items, {
           id: current.id, label: `${repo.owner}/${repo.name}`, sha: current.commit_sha, status: current.status,
         }));
-        rememberSnapshot(current.id);
+        if (!account) rememberSnapshot(current.id);
         if (current.status === 'pending' || current.status === 'indexing') timer = setTimeout(refresh, 3000);
       } catch (error) { if (!controller.signal.aborted) setError(error.message); }
     }
     refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [activeId, revision]);
+  }, [activeId, revision, account]);
 
   function switchView(mode, chat = null) {
     setView((previous) => ({ mode, id: chat?.id || '', title: chat?.title || '', key: previous.key + 1 }));
@@ -138,13 +146,13 @@ export default function App() {
     if (locked || !writeEnabled) return;
     setBusy('connect'); setError(''); setNotice('');
     try {
-      const repo = await post('/repositories', { url: url.trim() });
-      const current = await post(`/repositories/${repo.id}/snapshots`);
+      const repo = await post('/repositories', { url: url.trim() }, { accountScope: scope });
+      const current = await post(`/repositories/${repo.id}/snapshots`, undefined, { accountScope: scope });
       openVersion(current.id);
       if (current.status === 'ready' || current.status === 'indexing') {
         setNotice(current.status === 'ready' ? 'Repository ready.' : 'Repository analysis is already running.');
       } else {
-        await post(`/snapshots/${current.id}/index`);
+        await post(`/snapshots/${current.id}/index`, undefined, { accountScope: scope });
         setNotice('Repository analysis queued.');
         setRevision((n) => n + 1);
       }
@@ -157,7 +165,7 @@ export default function App() {
     if (!writeEnabled || locked || !snapshot || snapshot.status === 'indexing') return;
     setBusy('index'); setError(''); setNotice('');
     try {
-      const job = await post(`/snapshots/${snapshot.id}/index`);
+      const job = await post(`/snapshots/${snapshot.id}/index`, undefined, { accountScope: scope });
       setNotice(job.status === 'ready' ? 'Repository ready.' : 'Repository analysis queued.');
       setRevision((n) => n + 1);
     } catch (error) { setError(error.message); }
@@ -193,7 +201,7 @@ export default function App() {
     setBusy('rename');
     try {
       const renamed = await chatApi(`/chat-sessions/${chat.id}`, identity.key, {
-        method: 'PATCH', body: JSON.stringify({ title }),
+        method: 'PATCH', body: JSON.stringify({ title }), accountScope: scope,
       });
       setView((previous) => previous.id === renamed.id ? { ...previous, title: renamed.title } : previous);
       chats.refresh();
@@ -240,6 +248,7 @@ export default function App() {
               </div>
             </div>}
             <div className="sidebar-main">
+              {signInRequired && <p className="muted small sidebar-note">Sign in to analyze a repository.</p>}
               {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
               {configError && <p className="error small" role="alert">Could not load settings. Refresh the page.</p>}
               {writeEnabled && <form onSubmit={connect} className="repo-form">
@@ -285,9 +294,9 @@ export default function App() {
           <summary className="sidebar-group-summary"><span className="settings-icon" aria-hidden="true">⚙</span>
             <strong>Settings</strong><span className="disclosure-chevron" aria-hidden="true">›</span></summary>
           <div className="sidebar-settings">
-            {['owner', 'public'].includes(config?.write_access) && <details>
+            {!signInRequired && ['owner', 'public'].includes(config?.write_access) && <details>
               <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
-              <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership remains browser-scoped.'}</p>
+              <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership is still enforced.'}</p>
               <form onSubmit={(event) => {
                 event.preventDefault();
                 const value = tokenInput.trim();
@@ -306,11 +315,13 @@ export default function App() {
             </details>}
             {config?.write_access === 'read_only' && <p className="muted small">Read-only deployment.</p>}
             <AppearanceMenu theme={theme} onThemeChange={setTheme} />
-            <p className="muted small chat-storage-note">Clearing browser site data removes access to your saved chats.</p>
+            <p className="muted small chat-storage-note">{account ? 'Your chats are saved to your account.' : auth.enabled
+              ? 'Old browser chats remain accessible here. Sign in to create account chats.' : 'Clearing browser site data removes access to your saved chats.'}</p>
             <a className="sidebar-docs-link" href={import.meta.env.DEV ? 'http://127.0.0.1:8000/docs' : '/docs'}
               target="_blank" rel="noreferrer"><span aria-hidden="true" className="sidebar-docs-icon">{'{ }'}</span>API documentation <span className="external-arrow" aria-hidden="true">↗</span></a>
           </div>
         </details>
+        <AccountMenu auth={auth} onLogin={onLogin} onLogout={onLogout} error={loginError} />
       </aside>
       {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
         onToggle={toggleRepositories}
@@ -333,12 +344,13 @@ export default function App() {
           <div className="welcome-mark">{'{ }'}</div>
           <h1>Explore a codebase.</h1>
           <p>Ask questions about a public TypeScript repository. Follow the evidence from each answer into its source and imports.</p>
-          {config?.demo_snapshot_id && <button onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
+          {signInRequired && <button onClick={onLogin}>Sign in with Google</button>}
+          {config?.demo_snapshot_id && <button className={signInRequired ? 'secondary' : undefined} onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
           {!sidebarOpen && <button className="secondary" onClick={toggleRepositories}>Open repositories</button>}
         </div>}
         {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
         {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
-        {snapshot && <History key={`${snapshot.id}:${view.key}`} snapshotId={snapshot.id} view={displayView} chatKey={identity.key}
+        {snapshot && <History key={`${snapshot.id}:${view.key}`} snapshotId={snapshot.id} view={displayView} chatKey={identity.key} accountScope={scope} signInRequired={signInRequired} onSignIn={onLogin}
           onSavedReport={reportSaved} onNewChat={startChat} canStartChat={canStartChat && !locked}
           ready={snapshot.status === 'ready' && !busy && chats.ready}
           writeEnabled={writeEnabled} allowSemantic={!anonymousPublic} onRunningChange={setInvestigating}

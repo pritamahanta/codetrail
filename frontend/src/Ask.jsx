@@ -8,7 +8,7 @@ const examples = [
   'What dependencies connect the main modules?',
 ];
 
-export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, onProgress, showExamples, historyControls }) {
+export default function Ask({ snapshotId, view, chatKey, accountScope, ready, allowSemantic, onSaved, onRunningChange, onPendingChange, onProgress, showExamples, historyControls }) {
   const [question, setQuestion] = useState('');
   const [semantic, setSemantic] = useState(true);
   const [running, setRunning] = useState(false);
@@ -28,7 +28,7 @@ export default function Ask({ snapshotId, view, chatKey, ready, allowSemantic, o
     try {
       const report = await streamInvestigation(snapshotId, {
         question: text, use_semantic: allowSemantic && semantic, ...chatPayload(view),
-      }, { signal: controller.current.signal, onProgress, chatKey });
+      }, { signal: controller.current.signal, onProgress, chatKey, accountScope });
       if (controller.current.signal.aborted) return;
       checkChatResult(view, report);
       onSaved(report);

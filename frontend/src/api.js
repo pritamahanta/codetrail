@@ -1,12 +1,16 @@
 import { RECENT_VERSION_LIMIT } from './workspace.js';
 import { readInvestigationStream, validateReport } from './investigationStream.js';
-import { CHAT_KEY_HEADER } from './chatSessions.js';
+import { CHAT_KEY_HEADER, validChatId } from './chatSessions.js';
+
+export const ACCOUNT_CHANGED_EVENT = 'codetrail:account-changed';
+const ACCOUNT_CHANGED = 'Account session changed; refresh workspace';
 
 let ownerToken = '';
 export function setOwnerToken(value) { ownerToken = value; }
 
-async function request(path, { signal, timeout, ...options }) {
+async function request(path, { signal, timeout, accountScope, ...options }) {
   const headers = new Headers(options.headers);
+  if (accountScope) headers.set('X-CodeTrail-Account', accountScope);
   if (options.body) headers.set('Content-Type', 'application/json');
   if (ownerToken && !['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) {
     headers.set('Authorization', `Bearer ${ownerToken}`);
@@ -15,6 +19,7 @@ async function request(path, { signal, timeout, ...options }) {
   try {
     response = await fetch(`/api${path}`, {
       ...options,
+      credentials: 'same-origin',
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers,
     });
@@ -30,6 +35,9 @@ async function readJson(response) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = typeof data?.detail === 'string' ? data.detail : `Request failed (HTTP ${response.status}).`;
+    if (response.status === 409 && detail === ACCOUNT_CHANGED && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+    }
     throw new Error(detail);
   }
   if (!data) throw new Error('The API returned an unexpected response.');
@@ -41,18 +49,18 @@ export async function api(path, { signal, timeoutMs = 15000, ...options } = {}) 
 }
 
 export function chatApi(path, chatKey, options = {}) {
-  if (!chatKey) throw new Error('Saved chats require a browser chat key.');
+  if (!chatKey && !validChatId(options.accountScope)) throw new Error('Sign in or use a valid browser chat key.');
   const headers = new Headers(options.headers);
-  headers.set(CHAT_KEY_HEADER, chatKey);
+  if (chatKey && !validChatId(options.accountScope)) headers.set(CHAT_KEY_HEADER, chatKey);
   return api(path, { ...options, headers });
 }
 
-export async function streamInvestigation(snapshotId, body, { signal, onProgress, chatKey, timeoutMs = 120000 } = {}) {
+export async function streamInvestigation(snapshotId, body, { signal, onProgress, chatKey, accountScope, timeoutMs = 120000 } = {}) {
   const timeout = AbortSignal.timeout(timeoutMs);
   const headers = { Accept: 'text/event-stream' };
-  if (chatKey) headers[CHAT_KEY_HEADER] = chatKey;
+  if (chatKey && !validChatId(accountScope)) headers[CHAT_KEY_HEADER] = chatKey;
   const response = await request(`/snapshots/${snapshotId}/investigations`, {
-    method: 'POST', body: JSON.stringify(body), headers, signal, timeout,
+    method: 'POST', body: JSON.stringify(body), headers, signal, timeout, accountScope,
   });
   if (!response.ok) return readJson(response);
   // During a rolling deploy an older API may return JSON to the same POST.
@@ -77,11 +85,16 @@ export const post = (path, body, options = {}) => api(path, {
 const storageKey = 'codetrail.snapshot';
 const recentKey = 'codetrail.recentVersions';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function rememberedSnapshot() {
+export function sharedSnapshot() {
   try {
     const shared = new URLSearchParams(window.location.search).get('snapshot');
     if (uuidPattern.test(shared || '')) return shared;
   } catch { /* URL access is optional. */ }
+  return '';
+}
+export function rememberedSnapshot() {
+  const shared = sharedSnapshot();
+  if (shared) return shared;
   try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
 }
 

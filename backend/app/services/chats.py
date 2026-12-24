@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ChatSession
 from app.schemas.chats import ChatPage, ChatSummary
-from app.services.auth import current_user, session_cookie
+from app.services.auth import check_account_scope, current_user, session_cookie
 
 CHAT_KEY_HEADER = 'X-CodeTrail-Chat-Key'
 
@@ -39,8 +39,9 @@ def chat_digest(key: str | None) -> str | None:
 
 def resolve_owner(db: Session, request, key: str | None) -> ChatOwner | None:
     settings = request.app.state.settings
+    user = current_user(db, request.cookies.get(session_cookie(settings))) if settings.auth_enabled else None
+    check_account_scope(request, user)
     if settings.auth_enabled:
-        user = current_user(db, request.cookies.get(session_cookie(settings)))
         # A signed-in user cannot use the browser key to access someone else's
         # legacy workspace. Signing out restores the old browser workspace.
         if user is not None:

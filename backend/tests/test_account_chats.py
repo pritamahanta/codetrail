@@ -124,3 +124,25 @@ class AccountChatTests(unittest.TestCase):
         self.assertEqual(signed.get('/api/investigations/' + response['id'], headers=KEY).status_code, 404)
         self.assertEqual(signed.get('/api/investigations/' + legacy['id'], headers=KEY).status_code, 200)
         self.assertEqual(old.get('/api/investigations/' + response['id'], headers=KEY).status_code, 404)
+
+    def test_stale_tab_scope_cannot_read_or_write_as_new_account(self):
+        alice, bob, guest = self.client('alice'), self.client('bob'), self.client()
+        alice_id = alice.get('/api/auth/me').json()['user']['id']
+        bob_id = bob.get('/api/auth/me').json()['user']['id']
+        correct = {'Origin': ORIGIN, 'X-CodeTrail-Account': bob_id}
+        stale = {'Origin': ORIGIN, 'X-CodeTrail-Account': alice_id}
+        response = bob.post(self.url, json={'question': 'Bob private question'}, headers=correct)
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()
+        for client in (bob, guest):
+            for url in ('/api/chat-sessions', '/api/investigations/' + report['id'],
+                        self.url + '?chat_session_id=' + report['chat_session_id']):
+                self.assertEqual(client.get(url, headers=stale).status_code, 409)
+            self.assertEqual(client.post(self.url, json={'question': 'Stale question'}, headers=stale).status_code, 409)
+        self.assertEqual(bob.post('/api/auth/logout', headers=stale).status_code, 409)
+        self.assertEqual(bob.get('/api/auth/me').json()['user']['id'], bob_id)
+        self.assertEqual(bob.get('/api/chat-sessions', headers={'X-CodeTrail-Account': 'guest'}).status_code, 409)
+        self.assertEqual(bob.get('/api/chat-sessions', headers=correct).status_code, 200)
+        self.agent.assert_called_once()
+        disabled = self.client(enabled=False)
+        self.assertEqual(disabled.get('/api/chat-sessions', headers=stale).status_code, 409)

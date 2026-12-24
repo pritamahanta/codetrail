@@ -467,3 +467,20 @@ details[open] > .sidebar-group-summary .disclosure-chevron { transform: rotate(9
 .empty-draft .thread-empty p { max-width: 460px; font-size: 14px; }
 .empty-draft .composer, .empty-draft .read-only-composer { flex-shrink: 0; border-top: 0; padding-top: 8px; }
 .empty-draft .suggestions { justify-content: center; }
+
+/* Account controls stay at the bottom, outside the scrolling chat list. */
+.account-workspace { min-height: 100dvh; }
+.account-workspace[hidden] { display: none; }
+.account-loading { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.account-menu { flex: 0 0 auto; border-top: 1px solid var(--border); padding: 8px 4px 2px; min-width: 0; }
+.account-menu details { margin: 0; border: 0; padding: 0; }
+.account-menu summary { display: flex; gap: 9px; align-items: center; padding: 7px 5px; cursor: pointer; border-radius: 7px; }
+.account-menu summary::marker { content: ''; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary:hover { background: var(--hover-surface); }
+.account-avatar { display: grid; place-items: center; height: 29px; width: 29px; flex: 0 0 29px; border-radius: 50%; background: var(--accent-tint); color: var(--primary); font-weight: 600; }
+.account-label { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.4; }
+.account-label strong, .account-label small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.account-label small { color: var(--muted); font-weight: 400; font-size: .76rem; }
+.account-actions { display: grid; gap: 6px; padding: 4px; }
+.account-sign-in { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.services.auth import SESSION_TTL, create_login, current_user, revoke_session, session_cookie, user_summary
+from app.services.auth import SESSION_TTL, check_account_scope, create_login, current_user, revoke_session, session_cookie, user_summary
 
 router = APIRouter(prefix='/auth', tags=['authentication'])
 NO_STORE = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}
@@ -101,7 +101,9 @@ def logout(request: Request, response: Response):
         raise HTTPException(403, 'Invalid request origin', headers=NO_STORE)
     try:
         with Session(request.app.state.db_engine) as db:
-            revoke_session(db, request.cookies.get(session_cookie(settings)))
+            token = request.cookies.get(session_cookie(settings))
+            check_account_scope(request, current_user(db, token))
+            revoke_session(db, token)
             db.commit()
     except SQLAlchemyError:
         raise HTTPException(503, 'Account storage unavailable', headers=NO_STORE) from None

@@ -110,8 +110,7 @@ retrieves the record. Invalid inputs return 422; unknown IDs return 404.
 Registration normalizes case, an optional .git suffix, and a trailing slash.
 Only HTTPS github.com owner/repository URLs are accepted. Registration does not
 verify existence, visibility, access permissions, or start indexing. Snapshot
-creation performs the separate public-GitHub verification described below. The API has
-no user accounts. Production reads are public; an owner token controls writes as described below.
+creation performs the separate public-GitHub verification described below. Repository indexes are shared. Production write access and optional account login are described below.
 
 ## Analysis limits
 
@@ -456,8 +455,7 @@ This version runs synchronously within the API request, saves returned reports,
 and does not offer background polling. Unknown snapshots return 404, non-ready snapshots 409,
 and invalid questions 422. Missing keys, model-access/quota errors and exhausted
 output-validation retries return 503 with a short explanation. Model access and
-charges depend on the configured Gemini project. Hosted writes require owner
-access; there are no user accounts, per-user quotas or concurrency control.
+charges depend on the configured Gemini project. Hosted investigations obey the write-access mode, optional account login, public quota and concurrency guard described below.
 
 Tests run the actual PydanticAI loop with a scripted FunctionModel, SQLite and
 mocked hybrid retrieval. They cover source reads, tool traces, citation retry,
@@ -560,10 +558,22 @@ existing browser-owned chats using their original key; those old chats are
 read-only and are not automatically imported into accounts. Sign out to see
 them again. Public source indexes and embeddings remain shared.
 
-Frontend login and account switching are not yet integrated; leave hosted
-authentication disabled until they are ready. With authentication disabled the
-existing browser-key behavior is preserved. Never downgrade with account-owned
-chats. Questions still run independently, without conversational memory.
+The frontend verifies the session before opening a workspace. The sidebar
+account menu supports Google sign-in, switching accounts and logout. Private
+chat history is loaded from the API rather than browser storage. Account
+switches remount the workspace, clearing the previous account's composer,
+report cache, selected map and in-memory owner token. Recent repository versions
+for signed-in accounts are in-memory only; saved chats still reopen their
+snapshot across devices. Legacy browser preferences stay separate.
+
+Tabs recheck the session on focus/visibility changes and use a same-origin
+BroadcastChannel to signal account changes. Account-scoped API requests carry
+an expected account ID (or guest marker) to reject stale tabs if the cookie has
+changed. This header is not an authentication credential; the server validates
+the actual session and ownership. Authentication-disabled behavior is preserved.
+Never downgrade with account-owned chats. Questions still run independently,
+without conversational memory. Keep hosted authentication disabled until quota
+and live deployment checks are complete.
 
 To test locally, create a Google OAuth **Web application** client and register
 the exact callback URL `http://127.0.0.1:5173/api/auth/google/callback`.
@@ -580,9 +590,10 @@ CODETRAIL_AUTH_FLOW_SECRET=your-random-secret
 Generate the flow secret using `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 Use the exact HTTPS frontend origin in production. Never commit credentials.
 Upgrade Alembic to head before enabling login. With the local backend and Vite
-running, open `http://127.0.0.1:5173/api/auth/google/login` in the browser.
-After the redirect, `/api/auth/me` returns the signed-in account. Logout uses
-POST `/api/auth/logout` from the configured origin.
+running, open `http://127.0.0.1:5173` and choose Sign in with Google in the
+sidebar. After the redirect, `/api/auth/me` returns the signed-in account.
+Use the account menu to switch accounts or sign out. Logout uses POST
+`/api/auth/logout` from the configured origin.
 
 History tests cover persistence across app restart, all three returned statuses,
 snapshot scoping, pagination, failure handling and migration preflight, using
@@ -609,9 +620,9 @@ npm run dev
 Open http://127.0.0.1:5173. The Vite server forwards /api requests to FastAPI,
 removing the /api prefix. No API key is configured in browser code, and no CORS
 change is needed for this local proxy. Node.js 22.12+ is required by this setup.
-The sidebar remembers the last opened snapshot and up to 12 recent versions in
-browser localStorage. These are local conveniences, not user accounts or a global
-repository list. Owner tokens are held in memory only.
+For the legacy browser workspace the sidebar remembers the last opened snapshot
+and up to 12 recent versions in localStorage. Signed-in accounts keep recent versions
+in memory and load saved chats from the server. Owner tokens are held in memory only.
 
 The center panel shows a chat-style, chronological page of up to six saved
 questions and answers, with older/newer navigation and manual refresh. The right
@@ -672,7 +683,7 @@ npm run preview
 Preview runs on http://127.0.0.1:4173 with the same local API proxy. dist/ and
 node_modules/ stay ignored. FastAPI can serve the built frontend and /api aliases
 from one origin as described below; Vite's local servers are not the production
-deployment. There are no user accounts or multi-user authorization roles.
+deployment. Account ownership and operator write access are separate; there are no role-management features.
 
 ## Focused code maps
 
@@ -771,7 +782,7 @@ for every non-GET/HEAD/OPTIONS request, including registration, indexing, hybrid
 search and investigation POSTs. Missing/wrong credentials return 401; disabled
 writes return 403 before any model/queue action. Reads remain public. Development
 without a token preserves the previous workflow; a configured token also protects
-development writes. This is a single-owner demo guard, not user-account auth.
+development writes. This owner-token guard is separate from optional account authentication and does not bypass chat ownership.
 
 Generate a token locally with python -c "import secrets; print(secrets.token_urlsafe(32))"
 and place it in backend/.env as CODETRAIL_WRITE_TOKEN. Use runtime environment

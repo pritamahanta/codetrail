@@ -4,6 +4,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,6 +34,18 @@ def current_user(db: Session, token: str | None):
         return None
     return db.scalar(select(UserAccount).join(AuthSession, AuthSession.user_id == UserAccount.id)
                      .where(AuthSession.token_hash == digest, AuthSession.expires_at > datetime.now(timezone.utc)))
+
+
+ACCOUNT_SCOPE_HEADER = 'X-CodeTrail-Account'
+ACCOUNT_CHANGED = 'Account session changed; refresh workspace'
+
+
+def check_account_scope(request, user):
+    # The identifier is only a stale-tab guard, never an authentication credential.
+    expected = request.headers.get(ACCOUNT_SCOPE_HEADER)
+    actual = str(user.id) if user is not None else 'guest'
+    if expected is not None and (not request.app.state.settings.auth_enabled or expected != actual):
+        raise HTTPException(409, ACCOUNT_CHANGED, headers={'Cache-Control': 'no-store'})
 
 
 def revoke_session(db: Session, token: str | None):
