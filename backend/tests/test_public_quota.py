@@ -47,3 +47,35 @@ class PublicQuotaTests(unittest.TestCase):
             self.assertEqual(count, 3)
             scopes = connection.scalars(select(PublicQuota.scope)).all()
             self.assertTrue(all(scope == 'global' or len(scope) == 64 for scope in scopes))
+
+    def test_account_scope_ignores_ip_and_resets_at_utc_midnight(self):
+        from uuid import uuid4
+        from app.config import Settings
+        from app.services.public_quota import account_usage
+        alice, bob = uuid4(), uuid4()
+        settings = Settings(_env_file=None, public_daily_investigations=2,
+                            public_account_daily_investigations=1)
+        reserve_public_quota(self.engine, 'investigate', 'first-ip', 2, 1, self.now, account_id=alice)
+        with self.assertRaises(PublicQuotaExceeded):
+            reserve_public_quota(self.engine, 'investigate', 'different-ip', 2, 1, self.now, account_id=alice)
+        reserve_public_quota(self.engine, 'investigate', 'first-ip', 2, 1, self.now, account_id=bob)
+        used = account_usage(self.engine, settings, alice, self.now)
+        self.assertEqual(used['investigations'], {'used': 1, 'limit': 1, 'remaining': 0, 'global_remaining': 0})
+        self.assertEqual(used['reset_at'], '2026-01-02T00:00:00+00:00')
+        tomorrow = account_usage(self.engine, settings, alice, self.now + timedelta(days=1))
+        self.assertEqual(tomorrow['investigations']['used'], 0)
+        self.assertEqual(tomorrow['investigations']['global_remaining'], 2)
+
+    def test_concurrent_requests_from_one_account_are_atomic(self):
+        from uuid import uuid4
+        account = uuid4()
+        def attempt(n):
+            try:
+                reserve_public_quota(self.engine, 'investigate', str(n), 10, 2, self.now, account_id=account)
+                return True
+            except PublicQuotaExceeded:
+                return False
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            self.assertEqual(sum(executor.map(attempt, range(8))), 2)
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.scalar(select(PublicQuota.count).where(PublicQuota.scope == 'global')), 2)

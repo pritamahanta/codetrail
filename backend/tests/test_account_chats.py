@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -146,3 +147,114 @@ class AccountChatTests(unittest.TestCase):
         self.agent.assert_called_once()
         disabled = self.client(enabled=False)
         self.assertEqual(disabled.get('/api/chat-sessions', headers=stale).status_code, 409)
+
+    def test_account_quota_is_shared_across_sessions_not_between_users(self):
+        self.settings = self.settings.model_copy(update={
+            'public_account_daily_investigations': 1, 'public_daily_investigations': 2,
+        })
+        alice, another_device, bob, carol, guest = (self.client(sub) for sub in ('alice', 'alice', 'bob', 'carol', None))
+        headers = {'Origin': ORIGIN}
+        body = {'question': 'Private question'}
+        self.assertEqual(guest.get('/api/auth/usage').status_code, 401)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 0)
+        self.assertEqual(alice.post(self.url, json=body, headers=headers).status_code, 200)
+        denied = another_device.post(self.url, json=body, headers=headers)
+        self.assertEqual(denied.status_code, 429)
+        self.assertIn('Account daily limit', denied.json()['detail'])
+        self.assertIn('retry-after', denied.headers)
+        # A different account can still use the same IP and shared capacity.
+        self.assertEqual(bob.get('/api/auth/usage').json()['investigations'],
+                         {'used': 0, 'limit': 1, 'remaining': 1, 'global_remaining': 1})
+        self.assertEqual(bob.post(self.url, json=body, headers=headers).status_code, 200)
+        denied = carol.post(self.url, json=body, headers=headers)
+        self.assertEqual(denied.status_code, 429)
+        self.assertIn('Application-wide', denied.json()['detail'])
+        self.assertEqual(carol.get('/api/auth/usage').json()['investigations']['used'], 0)
+        self.assertEqual(alice.get('/api/auth/usage').headers['cache-control'], 'no-store')
+        self.assertEqual(self.agent.call_count, 2)
+        # Reading history and source does not change quota. Owner bypass remains
+        # authenticated and private even after both ordinary caps are exhausted.
+        self.assertEqual(alice.get('/api/chat-sessions').status_code, 200)
+        response = alice.post(self.url, json=body, headers={**headers, 'Authorization': 'Bearer owner'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 1)
+        self.assertEqual(self.agent.call_count, 3)
+
+    def test_analysis_counts_queue_attempts_but_not_ready_snapshots_or_registration(self):
+        from unittest.mock import Mock
+        from kombu.exceptions import OperationalError
+        self.settings = self.settings.model_copy(update={'public_account_daily_analyses': 1})
+        alice = self.client('alice')
+        headers = {'Origin': ORIGIN}
+        registered = alice.post('/api/repositories', json={'url': 'https://github.com/example/demo'}, headers=headers)
+        self.assertEqual(registered.status_code, 200)
+        repo_id = registered.json()['id']
+        ready = str(self.first)
+        from app.services.github import get_github
+        github = Mock()
+        github.latest_commit.return_value = 'a' * 40
+        alice.app.dependency_overrides[get_github] = lambda: github
+        self.assertEqual(alice.post(f'/api/repositories/{repo_id}/snapshots', headers=headers).json()['id'], ready)
+        def meter():
+            return alice.get('/api/auth/usage').json()['analyses']
+        self.assertEqual(meter()['used'], 0)
+        with Session(self.engine, expire_on_commit=False) as db:
+            from uuid import UUID
+            pending = Snapshot(repository_id=UUID(repo_id), commit_sha='c' * 40)
+            db.add(pending); db.commit()
+            pending_id = pending.id
+        with patch('app.routes.jobs.run_snapshot.apply_async', return_value=Mock(id='task')) as publish:
+            self.assertEqual(alice.post(f'/api/snapshots/{ready}/index', headers=headers).status_code, 200)
+            self.assertEqual(meter()['used'], 0)
+            # A queue failure still consumes an admitted attempt.
+            publish.side_effect = OperationalError('unavailable')
+            self.assertEqual(alice.post(f'/api/snapshots/{pending_id}/index', headers=headers).status_code, 503)
+            self.assertEqual(meter()['used'], 1)
+            self.assertEqual(alice.post(f'/api/snapshots/{pending_id}/index', headers=headers).status_code, 429)
+            self.assertEqual(alice.post(f'/api/snapshots/{ready}/index', headers=headers).status_code, 200)
+            publish.assert_called_once()
+
+    def test_invalid_investigation_does_not_spend_account_allowance(self):
+        alice = self.client('alice')
+        headers = {'Origin': ORIGIN}
+        from uuid import uuid4
+        self.assertEqual(alice.post(self.url, json={'question': 'Private question',
+            'chat_session_id': str(uuid4())}, headers=headers).status_code, 404)
+        self.assertEqual(alice.post(self.url, json={'question': 'x'}, headers=headers).status_code, 422)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 0)
+        self.agent.assert_not_called()
+
+    def test_authenticated_local_open_mode_still_enforces_quota(self):
+        self.settings = self.settings.model_copy(update={'environment': 'test', 'write_token': SecretStr(''),
+                                                          'public_account_daily_investigations': 1})
+        alice = self.client('alice')
+        headers = {'Origin': ORIGIN}
+        body = {'question': 'Private question'}
+        self.assertEqual(alice.post(self.url, headers=headers, json=body).status_code, 200)
+        self.assertEqual(alice.post(self.url, headers=headers, json=body).status_code, 429)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 1)
+
+    def test_failed_provider_attempt_counts_and_quota_storage_fails_closed(self):
+        from app.agent.runner import InvestigationFailure
+        from sqlalchemy.exc import SQLAlchemyError
+        alice = self.client('alice')
+        headers = {'Origin': ORIGIN}
+        body = {'question': 'Private question'}
+        with patch('app.access.reserve_public_quota', side_effect=SQLAlchemyError()):
+            self.assertEqual(alice.post(self.url, json=body, headers=headers).status_code, 503)
+            self.agent.assert_not_called()
+        self.agent.side_effect = InvestigationFailure('Provider unavailable')
+        self.assertEqual(alice.post(self.url, json=body, headers=headers).status_code, 503)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 1)
+        self.assertEqual(alice.get('/api/chat-sessions').json()['items'], [])
+
+    def test_setup_has_separate_bounded_budget(self):
+        self.settings = self.settings.model_copy(update={'public_account_daily_setup': 1})
+        alice = self.client('alice')
+        headers = {'Origin': ORIGIN}
+        payload = {'url': 'https://github.com/example/demo'}
+        response = alice.post('/api/repositories', json=payload, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(alice.post('/api/repositories', json=payload, headers=headers).status_code, 429)
+        self.assertEqual(alice.get('/api/auth/usage').json()['analyses']['used'], 0)
+        self.assertEqual(alice.get('/api/auth/usage').json()['investigations']['used'], 0)

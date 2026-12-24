@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.services.auth import SESSION_TTL, check_account_scope, create_login, current_user, revoke_session, session_cookie, user_summary
+from app.services.public_quota import account_usage
 
 router = APIRouter(prefix='/auth', tags=['authentication'])
 NO_STORE = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}
@@ -91,6 +92,21 @@ def me(request: Request, response: Response):
             return {'enabled': True, 'user': user_summary(user) if user else None}
     except SQLAlchemyError:
         raise HTTPException(503, 'Account storage unavailable', headers=NO_STORE) from None
+
+
+@router.get('/usage')
+def usage(request: Request, response: Response):
+    settings = require_enabled(request)
+    response.headers.update(NO_STORE)
+    try:
+        with Session(request.app.state.db_engine) as db:
+            user = current_user(db, request.cookies.get(session_cookie(settings)))
+            check_account_scope(request, user)
+            if user is None:
+                raise HTTPException(401, 'Sign in to view usage', headers=NO_STORE)
+            return account_usage(request.app.state.db_engine, settings, user.id)
+    except SQLAlchemyError:
+        raise HTTPException(503, 'Public usage limits are temporarily unavailable', headers=NO_STORE) from None
 
 
 @router.post('/logout')

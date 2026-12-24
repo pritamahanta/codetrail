@@ -1,14 +1,19 @@
-export default function AccountMenu({ auth, onLogin, onLogout, error }) {
+import { useState } from 'react';
+import AccountUsage from './AccountUsage.jsx';
+
+export default function AccountMenu({ auth, onLogin, onLogout, error, showUsage, ownerSet, locked }) {
+  const [open, setOpen] = useState(false);
   if (!auth.enabled) return null;
   const user = auth.user;
   return <div className="account-menu">
     {error && <p className="error small" role="alert">{error}</p>}
-    {user ? <details>
+    {user ? <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="account-summary">
         <span className="account-avatar" aria-hidden="true">{(user.name || user.email).trim().slice(0, 1).toUpperCase() || 'U'}</span>
         <span className="account-label"><strong>{user.name || user.email}</strong><small>{user.email}</small></span>
         <span className="disclosure-chevron" aria-hidden="true">›</span>
       </summary>
+      {open && showUsage && <AccountUsage scope={user.id} paused={locked} ownerSet={ownerSet} />}
       <div className="account-actions">
         <button type="button" className="secondary" onClick={onLogin}>Switch Google account</button>
         <button type="button" className="secondary" onClick={onLogout}>Sign out</button>

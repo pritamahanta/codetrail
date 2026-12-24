@@ -33,9 +33,15 @@ class Settings(BaseSettings):
     demo_snapshot_id: UUID | None = None
     public_access_enabled: bool = False
     public_daily_analyses: int = Field(default=5, ge=1, le=100)
-    public_daily_investigations: int = Field(default=10, ge=1, le=200)
+    public_daily_investigations: int = Field(default=20, ge=1, le=200)
     public_client_daily_analyses: int = Field(default=2, ge=1, le=20)
     public_client_daily_investigations: int = Field(default=2, ge=1, le=20)
+    public_account_daily_analyses: int = Field(default=2, ge=1, le=20)
+    public_account_daily_investigations: int = Field(default=5, ge=1, le=50)
+    # Separate bounded registration and GitHub commit lookups; these do not
+    # consume analysis admissions when an existing snapshot is reused.
+    public_daily_setup: int = Field(default=30, ge=1, le=500)
+    public_account_daily_setup: int = Field(default=10, ge=1, le=100)
 
     # Optional Google OpenID Connect login. All four values must be set together.
     google_oauth_client_id: str = ''

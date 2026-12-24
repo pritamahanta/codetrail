@@ -53,7 +53,7 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
     sidebarOpen && !compactSidebar, !!snapshot && inspectorOpen && !compactInspector,
     Number(!compactSidebar) + Number(!!snapshot && !compactInspector));
   const writeEnabled = canWrite(config, ownerSet) && accountAllowsWrite(auth);
-  const anonymousPublic = config?.write_access === 'public' && !ownerSet;
+  const anonymousPublic = !ownerSet && (config?.write_access === 'public' || (auth.enabled && config?.write_access === 'open'));
   const canStartChat = !!snapshot && writeEnabled && chats.ready;
   const currentChat = chats.items.find((item) => item.id === view.id);
   const displayView = currentChat ? { ...view, title: currentChat.title } : view;
@@ -321,7 +321,8 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
               target="_blank" rel="noreferrer"><span aria-hidden="true" className="sidebar-docs-icon">{'{ }'}</span>API documentation <span className="external-arrow" aria-hidden="true">↗</span></a>
           </div>
         </details>
-        <AccountMenu auth={auth} onLogin={onLogin} onLogout={onLogout} error={loginError} />
+        <AccountMenu auth={auth} onLogin={onLogin} onLogout={onLogout} error={loginError}
+          showUsage={['open', 'public'].includes(config?.write_access)} ownerSet={ownerSet} locked={locked} />
       </aside>
       {!compactSidebar && <PanelRail side="left" open={sidebarOpen} toggleRef={sidebarToggle}
         onToggle={toggleRepositories}

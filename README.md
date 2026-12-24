@@ -552,8 +552,8 @@ Account sessions also require the configured Origin for chat writes.
 
 When login is enabled, sign-in is required for public repository analysis and
 new investigations. The owner token still permits non-chat maintenance writes,
-but cannot bypass account chat ownership. Existing public quota and retrieval
-restrictions remain in effect. Guests can browse shared legacy reports and
+but cannot bypass account chat ownership. Public account quotas and keyword-only
+retrieval restrictions remain in effect. Guests can browse shared legacy reports and
 existing browser-owned chats using their original key; those old chats are
 read-only and are not automatically imported into accounts. Sign out to see
 them again. Public source indexes and embeddings remain shared.
@@ -572,8 +572,8 @@ an expected account ID (or guest marker) to reject stale tabs if the cookie has
 changed. This header is not an authentication credential; the server validates
 the actual session and ownership. Authentication-disabled behavior is preserved.
 Never downgrade with account-owned chats. Questions still run independently,
-without conversational memory. Keep hosted authentication disabled until quota
-and live deployment checks are complete.
+without conversational memory. Configure and verify OAuth locally before enabling
+it on the hosted application; see the deployment checks below.
 
 To test locally, create a Google OAuth **Web application** client and register
 the exact callback URL `http://127.0.0.1:5173/api/auth/google/callback`.
@@ -811,32 +811,56 @@ and can be disabled under Search settings.
 
 ### Limited public use
 
-Set CODETRAIL_PUBLIC_ACCESS_ENABLED=true alongside a configured owner token to
-allow anonymous repository registration, snapshot creation, indexing, and
-investigations. The default is false; production without an owner token remains
-read-only. Other write endpoints, including direct hybrid search, still require
-the owner token. An incorrect supplied token is rejected, not treated as public.
-Anonymous investigations use keyword retrieval only; owner investigations retain
-hybrid retrieval. Repositories, questions and saved reports are publicly readable.
+Set CODETRAIL_PUBLIC_ACCESS_ENABLED=true alongside a configured owner token
+to allow public repository registration, snapshot creation, indexing and
+investigations. Production without an owner token remains read-only. With
+Google login enabled these writes require a signed-in account (except owner
+maintenance), and only the owning user can read private chats. With Google
+login disabled the legacy browser and IP-based access flow remains available.
+Other protected writes, including direct hybrid search, still need the owner
+token. Public investigations use keyword retrieval only; accepted owner-token
+requests can use hybrid retrieval and bypass the public admission quotas.
+Public source indexes and shared legacy reports remain readable.
 
-Daily quotas count admitted attempts, including later failures, and reset at
-midnight UTC. Defaults (all configurable):
+Daily public limits (UTC, configurable):
 
-- CODETRAIL_PUBLIC_DAILY_ANALYSES=5: global daily limit separately for each of
-  registration, snapshot creation and indexing.
-- CODETRAIL_PUBLIC_CLIENT_DAILY_ANALYSES=2: same limits per server-observed client address.
-- CODETRAIL_PUBLIC_DAILY_INVESTIGATIONS=10: global daily investigation limit.
-- CODETRAIL_PUBLIC_CLIENT_DAILY_INVESTIGATIONS=2: daily investigations per client.
+| Setting | Default | Meaning |
+|---|---:|---|
+| CODETRAIL_PUBLIC_DAILY_ANALYSES | 5 | Application-wide index admissions |
+| CODETRAIL_PUBLIC_ACCOUNT_DAILY_ANALYSES | 2 | Index admissions per signed-in account |
+| CODETRAIL_PUBLIC_DAILY_INVESTIGATIONS | 20 | Application-wide investigation admissions |
+| CODETRAIL_PUBLIC_ACCOUNT_DAILY_INVESTIGATIONS | 5 | Investigation admissions per signed-in account |
+| CODETRAIL_PUBLIC_DAILY_SETUP | 30 | Global cap separately for repository registration and version lookup |
+| CODETRAIL_PUBLIC_ACCOUNT_DAILY_SETUP | 10 | Account cap separately for each setup operation |
+| CODETRAIL_PUBLIC_CLIENT_DAILY_ANALYSES | 2 | Auth-disabled per-address cap, separately for register, snapshot and index |
+| CODETRAIL_PUBLIC_CLIENT_DAILY_INVESTIGATIONS | 2 | Auth-disabled per-address investigation cap |
 
-Migration 0006 creates durable PostgreSQL counters. Both global and per-client
-limits are reserved atomically before expensive work; a rejected request rolls
-back both reservations. Quota storage failure rejects public writes (503).
-Public quota exhaustion returns 429; valid owner access bypasses these public
-limits. Raw addresses are not saved in the quota table; day-specific hashes are
-pseudonymous, and users behind a shared address may share their daily limit.
-The single API process also admits only one public investigation at a time.
-These are application admission controls, not provider billing caps; maintain
-appropriate provider limits and disable public access if abuse is observed.
+The existing migration 0006 quota table is reused: no schema change is needed.
+The account scope is a day-specific hash of the authenticated account ID,
+not of the IP or browser key. Account and global counters are reserved atomically
+before queue dispatch or Gemini execution; if either limit rejects, neither
+counter increments. Reopening ready snapshots, viewing chats, or reading source
+does not consume analysis/investigation admissions. Registering a repository
+or resolving its latest commit uses separately capped setup requests. Invalid
+investigation requests and unauthorized chats are rejected before admission.
+Queue/provider failures after admission still count. Repeated pending or failed
+index submissions are distinct attempts; no new job deduplication is implied.
+
+GET /api/auth/usage returns the signed-in account's current usage, personal
+remaining allowance, global remaining allowance and next UTC reset. The
+account menu shows the counters and refreshes while open and after operations.
+The application-wide ceiling may be exhausted before a particular account
+uses its entire allowance. Account quotas also apply to authenticated local
+open-mode requests. Auth-disabled public requests keep the earlier admission
+behavior (the default global investigation ceiling is now 20).
+
+Quota exhaustion returns 429 with Retry-After for account admission denials;
+quota storage failure rejects public writes (503). Raw addresses and account
+IDs are not saved in quota counters; the day-specific hashes are pseudonymous,
+not anonymous. A single API process still restricts concurrent public
+investigations to one. These are admission controls, not provider token or
+billing caps. Monitor the provider quota and service load before raising limits.
+Existing explicit deployment environment values override these defaults.
 
 ## Container setup
 

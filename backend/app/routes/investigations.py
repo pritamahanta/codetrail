@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.access import reserve_account_action
 from app.agent.runner import InvestigationFailure, investigate
 from app.agent.schemas import InvestigationRequest
 from app.db.models import ChatSession, InvestigationReport, Snapshot
@@ -49,6 +50,7 @@ def create_investigation(snapshot_id: UUID, payload: InvestigationRequest, reque
                 db.execute(select(ChatSession.id, ChatSession.user_id, ChatSession.owner_key_hash).limit(0))
     except SQLAlchemyError as exc:
         raise HTTPException(503, 'Investigation storage unavailable; check database and migration 0005 or migrations 0007–0009') from exc
+    reserve_account_action(request, 'investigate')
     settings = request.app.state.settings
     if request.headers.get('accept', '').strip().lower() == 'text/event-stream':
         return InvestigationStream(lambda progress: run_and_save(engine, snapshot_id, payload, settings, progress, owner))
