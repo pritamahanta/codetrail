@@ -512,7 +512,7 @@ cross-snapshot report attachment. Existing reports remain unassigned and
 public, including the demo history. Session-linked reports are not included
 in legacy history or readable with only a report ID.
 
-The chat API accepts a 32-byte random browser key encoded as 64 lowercase
+The legacy chat API accepts a 32-byte random browser key encoded as 64 lowercase
 hex characters in the `X-CodeTrail-Chat-Key` header. Treat it as a bearer
 credential; never put it in URLs or logs. Browser-key chats do not yet use account login or
 cross-device recovery. The browser UI persists this key locally. Clearing site data removes access to those chats.
@@ -521,14 +521,14 @@ cross-device recovery. The browser UI persists this key locally. Clearing site d
 - POST /snapshots/{id}/investigations with `new_chat: true` creates a session
   atomically with the first saved report (and returns its chat_session_id).
   Pass `chat_session_id` instead to append to an existing session. Omitting
-  both fields retains the legacy public investigation behavior.
+  both fields retains the legacy public investigation behavior only when authentication is disabled.
 - GET /snapshots/{id}/investigations?chat_session_id={chat_id} lists only
   that owned session. Without the parameter it returns shared legacy reports.
-- GET /investigations/{id} also checks the browser key for session reports.
+- GET /investigations/{id} also checks the account or browser-key ownership for session reports.
 
 Normal JSON and SSE use the same save path. New chat creation shares the
 existing investigation quotas; merely opening, listing or renaming sessions
-does not call Gemini. Owner API tokens do not bypass browser ownership checks.
+does not call Gemini. Owner API tokens do not bypass chat ownership checks.
 Questions are still independent agent runs, not contextual conversations.
 The session UI starts new chats as local drafts, lists saved chats across snapshots, restores the last selection, and keeps shared repository history read-only. Legacy API clients can still submit shared investigations.
 Once owned sessions exist, do not roll back to an older API that lacks chat
@@ -537,16 +537,33 @@ blocked once sessions exist.
 
 
 
-### Optional Google account login (backend foundation)
+### Optional Google account login and private chat ownership
 
 Migration 0008 adds accounts and server-side login sessions. Google OpenID
 Connect authenticates users by its stable subject identifier, not their email.
 The app issues a seven-day HttpOnly session cookie and stores only its hash in
 the database. Logout revokes the session. Google tokens are not persisted.
 
-This step does not yet connect account identity to chat ownership or change the
-frontend. Keep hosted authentication disabled until that integration is ready.
-Existing browser-key chats and the public demo are unchanged.
+Migration 0009 adds a nullable account foreign key to each chat session.
+A database constraint requires exactly one owner (account or browser-key digest).
+A signed-in user sees and modifies only their account's chats, across devices.
+Questions always create or append to a private chat attached to the selected
+snapshot, even if a signed-in client omits the new-chat flag. Report detail,
+history, rename and investigation creation verify ownership on the server.
+Account sessions also require the configured Origin for chat writes.
+
+When login is enabled, sign-in is required for public repository analysis and
+new investigations. The owner token still permits non-chat maintenance writes,
+but cannot bypass account chat ownership. Existing public quota and retrieval
+restrictions remain in effect. Guests can browse shared legacy reports and
+existing browser-owned chats using their original key; those old chats are
+read-only and are not automatically imported into accounts. Sign out to see
+them again. Public source indexes and embeddings remain shared.
+
+Frontend login and account switching are not yet integrated; leave hosted
+authentication disabled until they are ready. With authentication disabled the
+existing browser-key behavior is preserved. Never downgrade with account-owned
+chats. Questions still run independently, without conversational memory.
 
 To test locally, create a Google OAuth **Web application** client and register
 the exact callback URL `http://127.0.0.1:5173/api/auth/google/callback`.

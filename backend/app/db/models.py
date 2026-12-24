@@ -79,14 +79,18 @@ class ChatSession(Base):
     __tablename__ = 'chat_sessions'
     __table_args__ = (
         UniqueConstraint('id', 'snapshot_id', name='uq_chat_session_snapshot'),
-        CheckConstraint('length(owner_key_hash) = 64', name='ck_chat_owner_key_hash'),
+        CheckConstraint(
+            '(user_id IS NULL AND owner_key_hash IS NOT NULL AND length(owner_key_hash) = 64) OR '
+            '(user_id IS NOT NULL AND owner_key_hash IS NULL)', name='ck_chat_owner_identity'),
+        Index('ix_chat_sessions_user_updated', 'user_id', 'updated_at', 'id'),
         Index('ix_chat_sessions_owner_updated', 'owner_key_hash', 'updated_at', 'id'),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('snapshots.id', ondelete='CASCADE'), index=True)
     # Store a digest of the browser credential, never its raw secret.
-    owner_key_hash: Mapped[str] = mapped_column(String(64))
+    owner_key_hash: Mapped[str | None] = mapped_column(String(64))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey('user_accounts.id', ondelete='RESTRICT'))
     title: Mapped[str] = mapped_column(String(120), server_default='New chat')
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.schemas import InvestigationResult
 from app.db.models import ChatSession, InvestigationReport
-from app.services.chats import owned_chat
+from app.services.chats import ChatOwner, owned_chat
 from app.schemas.investigations import InvestigationPage, InvestigationSummary, SavedInvestigation
 
 
@@ -15,15 +15,16 @@ def saved_result(report: InvestigationReport) -> SavedInvestigation:
 
 
 def save_report(db: Session, result: InvestigationResult, *, chat_id: UUID | None = None,
-                new_chat_owner: str | None = None, owner_digest: str | None = None) -> SavedInvestigation:
+                new_chat_owner: ChatOwner | None = None, owner: ChatOwner | None = None) -> SavedInvestigation:
     if new_chat_owner is not None:
         title = result.question if len(result.question) <= 120 else result.question[:119] + '…'
-        chat = ChatSession(snapshot_id=result.snapshot_id, owner_key_hash=new_chat_owner, title=title)
+        chat = ChatSession(snapshot_id=result.snapshot_id, owner_key_hash=new_chat_owner.digest,
+                           user_id=new_chat_owner.user_id, title=title)
         db.add(chat)
         db.flush()
         chat_id = chat.id
     elif chat_id is not None:
-        chat = owned_chat(db, chat_id, owner_digest, result.snapshot_id)
+        chat = owned_chat(db, chat_id, owner, result.snapshot_id)
         chat.updated_at = func.now()
     report = InvestigationReport(snapshot_id=result.snapshot_id, question=result.question, chat_session_id=chat_id,
                                  status=result.status, result=result.model_dump(mode='json'))

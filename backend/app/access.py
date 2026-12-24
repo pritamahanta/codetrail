@@ -5,8 +5,10 @@ from uuid import UUID
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.services.auth import current_user, session_cookie
 from app.services.public_quota import PublicQuotaExceeded, reserve_public_quota
 
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
@@ -62,6 +64,10 @@ def install_write_access(app, settings):
     protected = mode != 'open'
     public_investigation_lock = Lock()
 
+    def valid_account(request):
+        with Session(request.app.state.db_engine) as db:
+            return current_user(db, request.cookies.get(session_cookie(settings))) is not None
+
     async def admit_public(request, action, call_next):
         investigation = action == 'investigate'
         global_limit = settings.public_daily_investigations if investigation else settings.public_daily_analyses
@@ -101,17 +107,32 @@ def install_write_access(app, settings):
             # Login logout is independently protected by the session and Origin check.
             if settings.auth_enabled and request.method == 'POST' and request.url.path in {'/auth/logout', '/api/auth/logout'}:
                 return await call_next(request)
+            action = public_post_action(request.url.path) if request.method == 'POST' else None
+            rename = public_chat_rename(request.url.path, request.method)
+            scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
+            owner_token = bool(expected and scheme.lower() == 'bearer' and
+                               compare_digest(supplied.encode(), expected.encode()))
+            # An account session is required for new investigations and chat
+            # mutations, even if the owner token is supplied. Other public
+            # analysis writes require login unless authorized by the owner token.
+            if settings.auth_enabled and (rename or action == 'investigate' or (action and not owner_token)):
+                try:
+                    signed_in = await run_in_threadpool(valid_account, request)
+                except SQLAlchemyError:
+                    return await respond(JSONResponse({'detail': 'Account storage unavailable'}, status_code=503))
+                if not signed_in:
+                    return await respond(JSONResponse({'detail': 'Sign in to continue'}, status_code=401))
+                if request.headers.get('origin') != settings.auth_origin:
+                    return await respond(JSONResponse({'detail': 'Invalid request origin'}, status_code=403))
             if protected and request.method not in SAFE_METHODS:
                 if not expected:
                     return await respond(JSONResponse({'detail': 'This demo is read-only.'}, status_code=403))
-                scheme, _, supplied = request.headers.get('authorization', '').partition(' ')
-                if scheme.lower() == 'bearer' and compare_digest(supplied.encode(), expected.encode()):
+                if owner_token:
                     return await call_next(request)
                 # Renaming is a bounded metadata update, not an AI/analysis action.
-                # The route still requires the matching browser credential.
-                if mode == 'public' and not request.headers.get('authorization') and public_chat_rename(request.url.path, request.method):
+                # The route still verifies chat ownership.
+                if mode == 'public' and not request.headers.get('authorization') and rename:
                     return await call_next(request)
-                action = public_post_action(request.url.path) if request.method == 'POST' else None
                 # An incorrect supplied token is never silently treated as anonymous access.
                 if mode != 'public' or not action or request.headers.get('authorization'):
                     return await respond(JSONResponse({'detail': 'Owner access is required for this action.'},
@@ -134,7 +155,7 @@ def install_write_access(app, settings):
         if protected:
             schema.setdefault('components', {}).setdefault('securitySchemes', {})['OwnerToken'] = {
                 'type': 'http', 'scheme': 'bearer',
-                'description': 'Owner token for writes, when enabled on the server. Legacy reads are public; chat reads also require a matching browser key.',
+                'description': 'Owner token for writes, when enabled on the server. Legacy reads are public; chat reads also require the owning account or legacy browser key.',
             }
             for path in schema['paths'].values():
                 for method, operation in path.items():

@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import ROOT
-from app.db.models import Base, Repository, Snapshot, ChatSession, InvestigationReport
+from app.db.models import Base, Repository, Snapshot, ChatSession, InvestigationReport, UserAccount
 from app.db.session import build_engine
 
 
@@ -135,3 +135,45 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(after, before)
             self.assertNotIn('chat_sessions', inspect(connection).get_table_names())
         command.upgrade(self.config, 'head')
+
+    def test_account_chat_migration_preserves_browser_chats_and_reports(self):
+        command.downgrade(self.config, '0008')
+        with Session(self.engine, expire_on_commit=False) as db:
+            repo = Repository(owner='example', name='demo')
+            db.add(repo)
+            db.flush()
+            snapshot = Snapshot(repository_id=repo.id, commit_sha='a' * 40)
+            db.add(snapshot)
+            db.commit()
+            snapshot_id = snapshot.id
+        chat_id, report_id = uuid4(), uuid4()
+        with self.engine.begin() as connection:
+            chats = Table('chat_sessions', MetaData(), autoload_with=connection)
+            reports = Table('investigation_reports', MetaData(), autoload_with=connection)
+            connection.execute(chats.insert().values(id=chat_id.hex, snapshot_id=snapshot_id.hex,
+                                                      owner_key_hash='a' * 64, title='Existing browser chat'))
+            connection.execute(reports.insert().values(id=report_id.hex, snapshot_id=snapshot_id.hex,
+                                chat_session_id=chat_id.hex, question='Existing question', status='answered', result={}))
+        command.upgrade(self.config, 'head')
+        with Session(self.engine) as db:
+            chat = db.get(ChatSession, chat_id)
+            self.assertEqual(chat.owner_key_hash, 'a' * 64)
+            self.assertIsNone(chat.user_id)
+            self.assertEqual(db.get(InvestigationReport, report_id).chat_session_id, chat_id)
+        command.downgrade(self.config, '0008')
+        command.upgrade(self.config, 'head')
+        with Session(self.engine) as db:
+            self.assertEqual(db.get(InvestigationReport, report_id).chat_session_id, chat_id)
+            user = UserAccount(google_subject='test', email='test@example.com')
+            db.add(user)
+            db.commit()
+            user_id = user.id
+            for values in ({}, {'user_id': user_id, 'owner_key_hash': 'b' * 64}, {'owner_key_hash': 'short'}):
+                db.add(ChatSession(snapshot_id=snapshot_id, **values))
+                with self.assertRaises(IntegrityError):
+                    db.commit()
+                db.rollback()
+            db.add(ChatSession(snapshot_id=snapshot_id, user_id=user_id))
+            db.commit()
+        with self.assertRaisesRegex(RuntimeError, 'account-owned chats exist'):
+            command.downgrade(self.config, '0008')

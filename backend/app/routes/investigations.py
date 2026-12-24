@@ -9,7 +9,7 @@ from app.agent.runner import InvestigationFailure, investigate
 from app.agent.schemas import InvestigationRequest
 from app.db.models import ChatSession, InvestigationReport, Snapshot
 from app.schemas.investigations import InvestigationPage, SavedInvestigation
-from app.services.chats import CHAT_KEY_HEADER, chat_digest, owned_chat, require_chat_digest
+from app.services.chats import CHAT_KEY_HEADER, owned_chat, require_owner, resolve_owner, require_account_for_write
 from app.services.investigations import list_reports, save_report, saved_result
 from app.services.investigation_stream import InvestigationStream
 
@@ -25,14 +25,17 @@ def create_investigation(snapshot_id: UUID, payload: InvestigationRequest, reque
     # Anonymous users may use keyword retrieval, but cannot spend embedding-query quota.
     if getattr(request.state, 'public_write', False):
         payload = payload.model_copy(update={'use_semantic': False})
-    owner_digest = None
-    if payload.new_chat:
-        owner_digest = require_chat_digest(chat_key)
-    elif payload.chat_session_id is not None:
-        owner_digest = chat_digest(chat_key)
     response.headers['Cache-Control'] = 'no-store'
     try:
         with Session(engine) as db:
+            owner = resolve_owner(db, request, chat_key)
+            require_account_for_write(request, owner)
+            # A signed-in question always belongs to a private chat, even if
+            # a client omits the explicit new_chat flag.
+            if owner is not None and owner.user_id is not None and payload.chat_session_id is None:
+                payload = payload.model_copy(update={'new_chat': True})
+            if payload.new_chat:
+                owner = require_owner(owner)
             snapshot = db.get(Snapshot, snapshot_id)
             if snapshot is None:
                 raise HTTPException(404, 'Snapshot not found')
@@ -41,18 +44,18 @@ def create_investigation(snapshot_id: UUID, payload: InvestigationRequest, reque
             # Check the new table before spending provider quota.
             db.execute(select(InvestigationReport.id, InvestigationReport.chat_session_id).limit(0))
             if payload.chat_session_id is not None:
-                owned_chat(db, payload.chat_session_id, owner_digest, snapshot_id)
+                owned_chat(db, payload.chat_session_id, owner, snapshot_id)
             if payload.new_chat:
-                db.execute(select(ChatSession.id).limit(0))
+                db.execute(select(ChatSession.id, ChatSession.user_id, ChatSession.owner_key_hash).limit(0))
     except SQLAlchemyError as exc:
-        raise HTTPException(503, 'Investigation storage unavailable; check database and migration 0005 or 0007') from exc
+        raise HTTPException(503, 'Investigation storage unavailable; check database and migration 0005 or migrations 0007–0009') from exc
     settings = request.app.state.settings
     if request.headers.get('accept', '').strip().lower() == 'text/event-stream':
-        return InvestigationStream(lambda progress: run_and_save(engine, snapshot_id, payload, settings, progress, owner_digest))
-    return run_and_save(engine, snapshot_id, payload, settings, owner_digest=owner_digest)
+        return InvestigationStream(lambda progress: run_and_save(engine, snapshot_id, payload, settings, progress, owner))
+    return run_and_save(engine, snapshot_id, payload, settings, owner=owner)
 
 
-def run_and_save(engine, snapshot_id, payload, settings, progress=None, owner_digest=None):
+def run_and_save(engine, snapshot_id, payload, settings, progress=None, owner=None):
     try:
         if progress is None:
             result = investigate(engine, snapshot_id, payload, settings)
@@ -67,9 +70,9 @@ def run_and_save(engine, snapshot_id, payload, settings, progress=None, owner_di
     try:
         with Session(engine) as db:
             if payload.new_chat:
-                return save_report(db, result, new_chat_owner=owner_digest)
+                return save_report(db, result, new_chat_owner=owner)
             if payload.chat_session_id is not None:
-                return save_report(db, result, chat_id=payload.chat_session_id, owner_digest=owner_digest)
+                return save_report(db, result, chat_id=payload.chat_session_id, owner=owner)
             return save_report(db, result)
     except SQLAlchemyError as exc:
         raise HTTPException(503, 'Investigation ran but its report could not be saved; retrying will call Gemini again') from exc
@@ -85,7 +88,7 @@ def get_investigation(investigation_id: UUID, request: Request, response: Respon
             raise HTTPException(404, 'Investigation not found')
         if report.chat_session_id is not None:
             try:
-                owned_chat(db, report.chat_session_id, chat_digest(chat_key), report.snapshot_id)
+                owned_chat(db, report.chat_session_id, resolve_owner(db, request, chat_key), report.snapshot_id)
             except HTTPException as exc:
                 raise HTTPException(404, 'Investigation not found') from exc
         return saved_result(report)
@@ -101,5 +104,5 @@ def get_investigations(snapshot_id: UUID, request: Request, response: Response, 
         if db.get(Snapshot, snapshot_id) is None:
             raise HTTPException(404, 'Snapshot not found')
         if chat_session_id is not None:
-            owned_chat(db, chat_session_id, chat_digest(chat_key), snapshot_id)
+            owned_chat(db, chat_session_id, resolve_owner(db, request, chat_key), snapshot_id)
         return list_reports(db, snapshot_id, offset, limit, chat_session_id)
