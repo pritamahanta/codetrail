@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { availableToday, loadUsage } from '../../services/usage.js';
 
 function Meter({ label, meter }) {
-  return <div className="usage-meter">
-    <div className="usage-meter-label"><span>{label}</span><strong>{meter.used} / {meter.limit}</strong></div>
+  return <div className="usage-meter grid gap-1">
+    <div className="usage-meter-label flex items-center justify-between gap-2 text-[.8rem]"><span>{label}</span><strong>{meter.used} / {meter.limit}</strong></div>
     <progress aria-label={label} max={meter.limit} value={Math.min(meter.used, meter.limit)} />
     {meter.global_remaining < meter.remaining && <small className="muted">
       {meter.global_remaining === 0 ? 'Shared daily limit reached.' : availableToday(meter) + ' available within the shared limit.'}
@@ -37,7 +37,7 @@ export default function AccountUsage({ scope, paused, ownerSet }) {
   }, [usage, paused, revision]);
 
   return <section className="account-usage" aria-label="Daily usage">
-    <div className="usage-heading"><strong>Daily usage</strong><button type="button" className="history-action"
+    <div className="flex items-center justify-between gap-2 text-[.8rem]"><strong>Daily usage</strong><button type="button" className="history-action"
       title="Refresh usage" aria-label="Refresh usage" disabled={paused} onClick={() => setRevision((n) => n + 1)}>↻</button></div>
     {error ? <p className="muted small" role="status">Usage unavailable. Refresh to retry.</p>
       : <>{usage ? <>

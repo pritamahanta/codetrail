@@ -9,12 +9,12 @@ export default function AccountMenu({ auth, onLogin, onLogout, error, showUsage,
     {error && <p className="error small" role="alert">{error}</p>}
     {user ? <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="account-summary">
-        <span className="account-avatar" aria-hidden="true">{(user.name || user.email).trim().slice(0, 1).toUpperCase() || 'U'}</span>
-        <span className="account-label"><strong>{user.name || user.email}</strong><small>{user.email}</small></span>
+        <span className="grid place-items-center size-[29px] flex-[0_0_29px] rounded-full bg-ui-accent-tint text-ui-primary font-semibold" aria-hidden="true">{(user.name || user.email).trim().slice(0, 1).toUpperCase() || 'U'}</span>
+        <span className="account-label min-w-0 flex-1 flex flex-col leading-[1.4]"><strong>{user.name || user.email}</strong><small>{user.email}</small></span>
         <span className="disclosure-chevron" aria-hidden="true">›</span>
       </summary>
       {open && showUsage && <AccountUsage scope={user.id} paused={locked} ownerSet={ownerSet} />}
-      <div className="account-actions">
+      <div className="grid gap-1.5 p-1">
         <button type="button" className="secondary" onClick={onLogin}>Switch Google account</button>
         <button type="button" className="secondary" onClick={onLogout}>Sign out</button>
       </div>

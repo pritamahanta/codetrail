@@ -1,3 +1,79 @@
+/* Keep CodeTrail's existing browser defaults during the migration (no Preflight). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../";
+
+@theme inline {
+  /* Pixel-based spacing keeps the existing 15px root font independent of spacing. */
+  --spacing: 4px;
+  --color-ui-action-bg: var(--action-bg);
+  --color-ui-action-text: var(--action-text);
+  --color-ui-surface: var(--surface);
+  --color-ui-text: var(--text);
+  --color-ui-strong-text: var(--strong-text);
+  --color-ui-secondary-text: var(--secondary-text);
+  --color-ui-section-text: var(--section-text);
+  --color-ui-rail-text: var(--rail-text);
+  --color-ui-muted: var(--muted);
+  --color-ui-border: var(--border);
+  --color-ui-control-border: var(--control-border);
+  --color-ui-primary: var(--primary);
+  --color-ui-soft: var(--soft);
+  --color-ui-sidebar-surface: var(--sidebar-surface);
+  --color-ui-inspector-surface: var(--inspector-surface);
+  --color-ui-focus-ring: var(--focus-ring);
+  --color-ui-focus-soft: var(--focus-soft);
+  --color-ui-composer-focus: var(--composer-focus);
+  --color-ui-accent-tint: var(--accent-tint);
+  --color-ui-accent-subtle: var(--accent-subtle);
+  --color-ui-accent-border: var(--accent-border);
+  --color-ui-selected-surface: var(--selected-surface);
+  --color-ui-selected-text: var(--selected-text);
+  --color-ui-hover-surface: var(--hover-surface);
+  --color-ui-hover-accent: var(--hover-accent);
+  --color-ui-active-border: var(--active-border);
+  --color-ui-citation-surface: var(--citation-surface);
+  --color-ui-badge-surface: var(--badge-surface);
+  --color-ui-badge-text: var(--badge-text);
+  --color-ui-success-text: var(--success-text);
+  --color-ui-success-surface: var(--success-surface);
+  --color-ui-error-text: var(--error-text);
+  --color-ui-error-badge: var(--error-badge);
+  --color-ui-warning-text: var(--warning-text);
+  --color-ui-warning-surface: var(--warning-surface);
+  --color-ui-error-border: var(--error-border);
+  --color-ui-error-surface: var(--error-surface);
+  --color-ui-notice-text: var(--notice-text);
+  --color-ui-notice-border: var(--notice-border);
+  --color-ui-notice-surface: var(--notice-surface);
+  --color-ui-map-edge: var(--map-edge);
+  --color-ui-map-edge-active: var(--map-edge-active);
+  --color-ui-map-node: var(--map-node);
+  --color-ui-map-node-border: var(--map-node-border);
+  --color-ui-map-evidence: var(--map-evidence);
+  --color-ui-map-evidence-border: var(--map-evidence-border);
+  --color-ui-map-text: var(--map-text);
+  --color-ui-code-surface: var(--code-surface);
+  --color-ui-inline-code-text: var(--inline-code-text);
+  --color-ui-inline-code-surface: var(--inline-code-surface);
+  --color-ui-quote-border: var(--quote-border);
+  --color-ui-reference-hover: var(--reference-hover);
+  --color-ui-source-surface: var(--source-surface);
+  --color-ui-source-text: var(--source-text);
+  --color-ui-line-number: var(--line-number);
+  --color-ui-line-focus: var(--line-focus);
+  --color-ui-syntax-keyword: var(--syntax-keyword);
+  --color-ui-syntax-string: var(--syntax-string);
+  --color-ui-syntax-comment: var(--syntax-comment);
+  --color-ui-syntax-number: var(--syntax-number);
+  --color-ui-syntax-type: var(--syntax-type);
+  --color-ui-syntax-title: var(--syntax-title);
+  --color-ui-syntax-attr: var(--syntax-attr);
+  --color-ui-map-arrow: var(--map-arrow);
+  --color-ui-composer-surface: var(--composer-surface);
+}
+
 :root {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 15px; line-height: 1.55; color: var(--text); background: var(--surface);
@@ -135,28 +211,28 @@
   --map-arrow: #a3a6ad;
   --composer-surface: #202123;
 }
-* { box-sizing: border-box; }
+* { @apply box-border; }
 [hidden] { display: none !important; }
-body { margin: 0; }
+body { @apply m-0; }
 button, input, textarea { font: inherit; }
 button { border: 1px solid transparent; border-radius: 7px; background: var(--action-bg); color: var(--action-text); padding: 9px 13px; font-weight: 600; cursor: pointer; }
 button:hover:not(:disabled) { filter: brightness(.95); }
-button:disabled { opacity: .55; cursor: not-allowed; }
+button:disabled { @apply opacity-[.55] cursor-not-allowed; }
 button:focus-visible, a:focus-visible, summary:focus-visible, .map-node:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-button.secondary { background: var(--surface); color: var(--secondary-text); border-color: var(--border); }
+button.secondary { @apply bg-ui-surface text-ui-secondary-text border-ui-border; }
 input, textarea { width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 7px; padding: 9px 10px; background: var(--surface); color: inherit; }
 input:focus, textarea:focus { outline: 2px solid var(--focus-soft); outline-offset: 1px; }
-textarea { resize: vertical; }
-label { font-weight: 600; font-size: 12px; }
+textarea { @apply resize-y; }
+label { @apply font-semibold text-[12px]; }
 a { color: var(--primary); text-decoration: none; overflow-wrap: anywhere; }
-a:hover { text-decoration: underline; }
-h1,h2,h3,h4,p,dl { margin: 0; }
+a:hover { @apply underline; }
+h1,h2,h3,h4,p,dl { @apply m-0; }
 h1 { font-size: 19px; line-height: 1.3; }
 h2 { font-size: 15px; }
 h3,h4 { font-size: 13px; }
 p + p { margin-top: 7px; }
-.muted { color: var(--muted); }
-.small { font-size: 12px; }
+.muted { @apply text-ui-muted; }
+.small { @apply text-[12px]; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .app-shell { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .brand { font-size: 19px; letter-spacing: -.5px; color: var(--strong-text); font-weight: 750; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -469,27 +545,20 @@ details[open] > .sidebar-group-summary .disclosure-chevron { transform: rotate(9
 .empty-draft .suggestions { justify-content: center; }
 
 /* Account controls stay at the bottom, outside the scrolling chat list. */
-.account-workspace { min-height: 100dvh; }
 .account-workspace[hidden] { display: none; }
-.account-loading { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 .account-menu { flex: 0 0 auto; border-top: 1px solid var(--border); padding: 8px 4px 2px; min-width: 0; }
 .account-menu details { margin: 0; border: 0; padding: 0; }
 .account-menu summary { display: flex; gap: 9px; align-items: center; padding: 7px 5px; cursor: pointer; border-radius: 7px; }
 .account-menu summary::marker { content: ''; }
 .account-menu summary::-webkit-details-marker { display: none; }
 .account-menu summary:hover { background: var(--hover-surface); }
-.account-avatar { display: grid; place-items: center; height: 29px; width: 29px; flex: 0 0 29px; border-radius: 50%; background: var(--accent-tint); color: var(--primary); font-weight: 600; }
-.account-label { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.4; }
-.account-label strong, .account-label small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.account-label small { color: var(--muted); font-weight: 400; font-size: .76rem; }
-.account-actions { display: grid; gap: 6px; padding: 4px; }
+.account-label strong, .account-label small { @apply truncate; }
+.account-label small { @apply text-ui-muted font-normal text-[.76rem]; }
 .account-sign-in { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 .account-menu > details { max-height: min(46dvh, 335px); overflow-y: auto; scrollbar-width: thin; }
 .account-usage { padding: 10px 6px; border-top: 1px solid var(--border); display: grid; gap: 9px; }
-.account-usage p { margin: 0; }
-.usage-heading, .usage-meter-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .8rem; }
-.usage-meter { display: grid; gap: 4px; }
-.usage-meter-label strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.account-usage p { @apply m-0; }
+.usage-meter-label strong { @apply tabular-nums whitespace-nowrap; }
 .usage-meter progress { width: 100%; height: 5px; appearance: none; border: 0; border-radius: 4px; background: var(--soft); overflow: hidden; }
 .usage-meter progress::-webkit-progress-bar { background: var(--soft); border-radius: 4px; }
 .usage-meter progress::-webkit-progress-value { background: var(--action-bg); border-radius: 4px; }

@@ -106,12 +106,12 @@ export default function AccountGate({ Workspace }) {
   const login = () => window.location.assign('/api/auth/google/login');
 
   return <>
-    {(checking || !auth || logoutBusy) && <div className="account-loading" role={error ? 'alert' : 'status'}>
+    {(checking || !auth || logoutBusy) && <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center" role={error ? 'alert' : 'status'}>
       <span className="brand-mark" aria-hidden="true">{'{ }'}</span>
       <strong>{error ? 'Could not verify your session' : logoutBusy ? 'Signing out…' : 'Opening CodeTrail…'}</strong>
       {error && <><p className="muted small">{error}</p><button type="button" onClick={refresh}>Retry</button></>}
     </div>}
-    {auth && <div ref={active} className="account-workspace" hidden={checking || logoutBusy}>
+    {auth && <div ref={active} className="account-workspace min-h-dvh" hidden={checking || logoutBusy}>
       <Workspace key={workspaceKey(auth)} auth={auth} theme={theme} setTheme={setTheme} onLogin={login} onLogout={logout} loginError={loginError} />
     </div>}
   </>;
