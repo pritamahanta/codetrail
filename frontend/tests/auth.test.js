@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAccount, workspaceKey, accountScope, accountAllowsWrite, loadAccount, signOut } from '../src/auth.js';
-import { chatApi, streamInvestigation } from '../src/api.js';
+import { parseAccount, workspaceKey, accountScope, accountAllowsWrite, loadAccount, signOut } from '../src/services/auth.js';
+import { chatApi, streamInvestigation } from '../src/services/api.js';
 
 const alice = '337d96b8-aff3-4898-bdf0-0c083c0b2898';
 const bob = '77594ebe-08e6-471e-b603-dcdc7a78fd10';

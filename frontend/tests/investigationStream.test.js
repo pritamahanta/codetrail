@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialProgress, progressLabel, readInvestigationStream, reduceProgress } from '../src/investigationStream.js';
-import { setOwnerToken, streamInvestigation } from '../src/api.js';
+import { initialProgress, progressLabel, readInvestigationStream, reduceProgress } from '../src/services/investigationStream.js';
+import { setOwnerToken, streamInvestigation } from '../src/services/api.js';
 
 const snapshotId = 'snapshot';
 const report = {

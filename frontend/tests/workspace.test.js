@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canWrite, preferredReport, chronologicalReports, mergeRecentVersions, missingReports, RECENT_VERSION_LIMIT, panelPreference } from '../src/workspace.js';
+import { canWrite, preferredReport, chronologicalReports, mergeRecentVersions, missingReports, RECENT_VERSION_LIMIT, panelPreference } from '../src/utils/workspace.js';
 
 test('public visitors cannot start protected work from the UI', () => {
   assert.equal(canWrite(null, true), false);

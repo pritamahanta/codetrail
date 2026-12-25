@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTheme, resolveTheme, workspaceShortcut } from '../src/appearance.js';
+import { normalizeTheme, resolveTheme, workspaceShortcut } from '../src/utils/appearance.js';
 
 test('theme defaults to system, follows preference, and respects explicit override', () => {
   assert.equal(normalizeTheme(null), 'system');

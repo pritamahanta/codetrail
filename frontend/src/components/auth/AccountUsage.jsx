@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { availableToday, loadUsage } from './usage.js';
+import { availableToday, loadUsage } from '../../services/usage.js';
 
 function Meter({ label, meter }) {
   return <div className="usage-meter">

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { normalizeTheme, resolveTheme, THEME_STORAGE_KEY } from './appearance.js';
+import { normalizeTheme, resolveTheme, THEME_STORAGE_KEY } from '../utils/appearance.js';
 
 export function useTheme() {
   const [theme, setTheme] = useState(() => {

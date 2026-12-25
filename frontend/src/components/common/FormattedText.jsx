@@ -1,6 +1,6 @@
 import Markdown from 'react-markdown';
-import { MODEL_MARKDOWN_OPTIONS } from './reportFormatting.js';
-import { resolveSourceReference } from './sourceNavigation.js';
+import { MODEL_MARKDOWN_OPTIONS } from '../../utils/reportFormatting.js';
+import { resolveSourceReference } from '../../utils/sourceNavigation.js';
 
 export default function FormattedText({ text, children, evidence = [], evidenceIds = [], onReference }) {
   function renderCode({ node, children, className, ...props }) {

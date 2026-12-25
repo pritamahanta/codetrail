@@ -1,4 +1,4 @@
-import { progressLabel } from './investigationStream.js';
+import { progressLabel } from '../../services/investigationStream.js';
 
 export default function LiveProgress({ progress }) {
   const done = progress.calls.filter((call) => call.status !== 'running').length;

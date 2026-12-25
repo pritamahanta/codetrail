@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PANEL_WIDTHS } from './panelWidths.js';
+import { PANEL_WIDTHS } from '../../utils/panelWidths.js';
 
 export default function ResizeHandle({ side, value, max, onResize, controls }) {
   const active = useRef(null);

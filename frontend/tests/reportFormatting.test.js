@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
-import { MODEL_MARKDOWN_OPTIONS, formatAnswerForCopy } from '../src/reportFormatting.js';
+import { MODEL_MARKDOWN_OPTIONS, formatAnswerForCopy } from '../src/utils/reportFormatting.js';
 
 const render = (text) => renderToStaticMarkup(createElement(Markdown, MODEL_MARKDOWN_OPTIONS, text));
 

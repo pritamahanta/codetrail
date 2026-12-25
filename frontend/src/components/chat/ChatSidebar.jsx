@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHAT_PAGE_SIZE } from './chatSessions.js';
+import { CHAT_PAGE_SIZE } from '../../utils/chatSessions.js';
 
 export default function ChatSidebar({ chats, activeId, view, recent, canRename, locked, identityError,
   onOpen, onShared, onRename }) {

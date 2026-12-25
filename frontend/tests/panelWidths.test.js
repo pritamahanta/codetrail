@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitPanelWidths, normalizePanelWidths, resizePanel, DIVIDER_SIZE, MIN_CHAT_WIDTH } from '../src/panelWidths.js';
+import { fitPanelWidths, normalizePanelWidths, resizePanel, DIVIDER_SIZE, MIN_CHAT_WIDTH } from '../src/utils/panelWidths.js';
 
 test('invalid and out-of-range saved widths normalize safely', () => {
   assert.deepEqual(normalizePanelWidths(null), { left: 234, right: 420 });

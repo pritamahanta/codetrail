@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCodeMap, evidenceFiles, MAP_LIMITS } from '../src/codeMap.js';
+import { buildCodeMap, evidenceFiles, MAP_LIMITS } from '../src/utils/codeMap.js';
 
 const evidence = (id, label = 'E1') => ({ file_id: id, path: `${id}.ts`, evidence_id: label, source_url: 'https://github.com/example/demo/blob/commit/file.ts#L1' });
 const relation = (source, target, line = 1) => ({

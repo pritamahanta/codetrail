@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fitMap, mapAnchor, mapScreenGeometry, mapViewBox, panMap, zoomMap, MAP_ZOOM_STEP, MAX_MAP_ZOOM, MIN_MAP_ZOOM } from './mapViewport.js';
+import { fitMap, mapAnchor, mapScreenGeometry, mapViewBox, panMap, zoomMap, MAP_ZOOM_STEP, MAX_MAP_ZOOM, MIN_MAP_ZOOM } from '../../utils/mapViewport.js';
 
 export default function MapViewport({ width, height, children }) {
   const [view, setView] = useState(fitMap);

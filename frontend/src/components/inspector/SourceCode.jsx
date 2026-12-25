@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { buildSourceLines } from './sourceHighlight.js';
+import { buildSourceLines } from '../../utils/sourceHighlight.js';
 
 export default function SourceCode({ source, lineRange }) {
   const { numbered, lines } = useMemo(() => buildSourceLines(source), [source]);

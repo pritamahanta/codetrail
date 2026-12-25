@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAT_KEY_STORAGE, getOrCreateChatKey, chatPayload, checkChatResult, rememberedChatView } from '../src/chatSessions.js';
-import { api, chatApi, streamInvestigation, setOwnerToken } from '../src/api.js';
+import { CHAT_KEY_STORAGE, getOrCreateChatKey, chatPayload, checkChatResult, rememberedChatView } from '../src/utils/chatSessions.js';
+import { api, chatApi, streamInvestigation, setOwnerToken } from '../src/services/api.js';
 
 const id = '337d96b8-aff3-4898-bdf0-0c083c0b2898';
 const snapshotId = '77594ebe-08e6-471e-b603-dcdc7a78fd10';

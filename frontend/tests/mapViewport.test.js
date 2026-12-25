@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitMap, mapAnchor, mapScreenGeometry, mapViewBox, panMap, zoomMap, MAX_MAP_ZOOM } from '../src/mapViewport.js';
+import { fitMap, mapAnchor, mapScreenGeometry, mapViewBox, panMap, zoomMap, MAX_MAP_ZOOM } from '../src/utils/mapViewport.js';
 
 test('fit shows all graph bounds and centered zoom preserves the anchor', () => {
   assert.deepEqual(mapViewBox(fitMap(), 400, 300), { x: 0, y: 0, width: 400, height: 300 });

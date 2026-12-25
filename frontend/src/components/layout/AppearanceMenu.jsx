@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { WORKSPACE_SHORTCUTS } from './appearance.js';
+import { WORKSPACE_SHORTCUTS } from '../../utils/appearance.js';
 
 export default function AppearanceMenu({ theme, onThemeChange }) {
   const menu = useRef(null);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ACCOUNT_CHANGED_EVENT, setOwnerToken } from './api.js';
-import { accountScope, loadAccount, signOut, workspaceKey } from './auth.js';
-import { useTheme } from './useTheme.js';
+import { ACCOUNT_CHANGED_EVENT, setOwnerToken } from '../../services/api.js';
+import { accountScope, loadAccount, signOut, workspaceKey } from '../../services/auth.js';
+import { useTheme } from '../../hooks/useTheme.js';
 
 // Wait for the server's identity before rendering a workspace. A changed identity
 // remounts every chat, composer and inspector, not just the chat list.

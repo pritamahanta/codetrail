@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveSourceReference } from '../src/sourceNavigation.js';
-import { buildSourceLines } from '../src/sourceHighlight.js';
+import { resolveSourceReference } from '../src/utils/sourceNavigation.js';
+import { buildSourceLines } from '../src/utils/sourceHighlight.js';
 
 const evidence = [
   { evidence_id: 'E1', path: 'src/main.ts', start_line: 20, end_line: 21, content: 'const text = "hi";\n// comment' },

@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, chatApi, post, rememberedSnapshot, sharedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './api.js';
-import History from './History.jsx';
-import ChatSidebar from './ChatSidebar.jsx';
-import { browserChatIdentity, rememberedChatView, rememberChatView } from './chatSessions.js';
-import { useChatSessions } from './useChatSessions.js';
-import AppearanceMenu from './AppearanceMenu.jsx';
-import AccountGate from './AccountGate.jsx';
-import AccountMenu from './AccountMenu.jsx';
-import { accountScope, accountAllowsWrite } from './auth.js';
-import { workspaceShortcut } from './appearance.js';
-import { usePanelVisibility } from './usePanelVisibility.js';
-import { usePanelWidths } from './usePanelWidths.js';
-import { PanelRail } from './ResizeHandle.jsx';
-import { DIVIDER_SIZE } from './panelWidths.js';
-import { canWrite, mergeRecentVersions } from './workspace.js';
+import { api, chatApi, post, rememberedSnapshot, sharedSnapshot, rememberSnapshot, rememberedVersions, storeVersions, setOwnerToken } from './services/api.js';
+import History from './components/chat/History.jsx';
+import ChatSidebar from './components/chat/ChatSidebar.jsx';
+import { browserChatIdentity, rememberedChatView, rememberChatView } from './utils/chatSessions.js';
+import { useChatSessions } from './hooks/useChatSessions.js';
+import AppearanceMenu from './components/layout/AppearanceMenu.jsx';
+import AccountGate from './components/auth/AccountGate.jsx';
+import AccountMenu from './components/auth/AccountMenu.jsx';
+import { accountScope, accountAllowsWrite } from './services/auth.js';
+import { workspaceShortcut } from './utils/appearance.js';
+import { usePanelVisibility } from './hooks/usePanelVisibility.js';
+import { usePanelWidths } from './hooks/usePanelWidths.js';
+import { PanelRail } from './components/layout/ResizeHandle.jsx';
+import { DIVIDER_SIZE } from './utils/panelWidths.js';
+import { canWrite, mergeRecentVersions } from './utils/workspace.js';
 
 const statusLabel = { pending: 'Queued', indexing: 'Analyzing', ready: 'Ready', failed: 'Failed' };
 

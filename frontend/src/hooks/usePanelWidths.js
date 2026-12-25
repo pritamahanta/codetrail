@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fitPanelWidths, normalizePanelWidths, resizePanel } from './panelWidths.js';
+import { fitPanelWidths, normalizePanelWidths, resizePanel } from '../utils/panelWidths.js';
 
 const storageKey = 'codetrail.panelWidths';
 const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, chatApi } from './api.js';
+import { api, chatApi } from '../../services/api.js';
 import Ask from './Ask.jsx';
 import LiveProgress from './LiveProgress.jsx';
-import { initialProgress, reduceProgress } from './investigationStream.js';
-import Inspector from './Inspector.jsx';
-import FormattedText from './FormattedText.jsx';
-import CopyButton from './CopyButton.jsx';
-import { formatAnswerForCopy } from './reportFormatting.js';
-import { PanelRail } from './ResizeHandle.jsx';
-import { chronologicalReports, HISTORY_PAGE_SIZE, missingReports, preferredReport } from './workspace.js';
+import { initialProgress, reduceProgress } from '../../services/investigationStream.js';
+import Inspector from '../inspector/Inspector.jsx';
+import FormattedText from '../common/FormattedText.jsx';
+import CopyButton from '../common/CopyButton.jsx';
+import { formatAnswerForCopy } from '../../utils/reportFormatting.js';
+import { PanelRail } from '../layout/ResizeHandle.jsx';
+import { chronologicalReports, HISTORY_PAGE_SIZE, missingReports, preferredReport } from '../../utils/workspace.js';
 
 const statusText = (value) => value.replaceAll('_', ' ');
 const dateText = (value) => new Date(value).toLocaleString();

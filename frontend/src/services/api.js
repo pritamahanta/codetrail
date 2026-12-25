@@ -1,6 +1,6 @@
-import { RECENT_VERSION_LIMIT } from './workspace.js';
+import { RECENT_VERSION_LIMIT } from '../utils/workspace.js';
 import { readInvestigationStream, validateReport } from './investigationStream.js';
-import { CHAT_KEY_HEADER, validChatId } from './chatSessions.js';
+import { CHAT_KEY_HEADER, validChatId } from '../utils/chatSessions.js';
 
 export const ACCOUNT_CHANGED_EVENT = 'codetrail:account-changed';
 const ACCOUNT_CHANGED = 'Account session changed; refresh workspace';

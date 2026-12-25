@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availableToday, loadUsage, parseUsage } from '../src/usage.js';
+import { availableToday, loadUsage, parseUsage } from '../src/services/usage.js';
 
 const account = '337d96b8-aff3-4898-bdf0-0c083c0b2898';
 const usage = { reset_at: '2026-12-25T00:00:00+00:00',

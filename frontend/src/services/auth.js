@@ -1,5 +1,5 @@
 import { api, post } from './api.js';
-import { validChatId } from './chatSessions.js';
+import { validChatId } from '../utils/chatSessions.js';
 
 export function parseAccount(data) {
   if (typeof data?.enabled !== 'boolean' || (data.user !== null &&

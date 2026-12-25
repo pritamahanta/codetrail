@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import CodeMap from './CodeMap.jsx';
-import CopyButton from './CopyButton.jsx';
+import CodeMap from '../graph/CodeMap.jsx';
+import CopyButton from '../common/CopyButton.jsx';
 import SourceCode from './SourceCode.jsx';
 
 export default function Inspector({ report, item, selection, detailError, onTab, visible, onClose }) {

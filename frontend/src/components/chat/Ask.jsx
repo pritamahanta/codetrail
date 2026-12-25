@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { streamInvestigation } from './api.js';
-import { chatPayload, checkChatResult } from './chatSessions.js';
+import { streamInvestigation } from '../../services/api.js';
+import { chatPayload, checkChatResult } from '../../utils/chatSessions.js';
 
 const examples = [
   'Which files contain the main application logic?',

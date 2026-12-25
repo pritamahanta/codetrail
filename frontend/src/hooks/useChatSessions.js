@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { chatApi } from './api.js';
-import { CHAT_PAGE_SIZE, validChatId } from './chatSessions.js';
+import { chatApi } from '../services/api.js';
+import { CHAT_PAGE_SIZE, validChatId } from '../utils/chatSessions.js';
 
 export function useChatSessions(chatKey, accountScope) {
   const hasIdentity = !!chatKey || validChatId(accountScope);

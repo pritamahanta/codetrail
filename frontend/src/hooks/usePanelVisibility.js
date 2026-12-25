@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { panelPreference } from './workspace.js';
+import { panelPreference } from '../utils/workspace.js';
 
 // Only desktop layout preferences are persisted. Compact layouts have independent
 // defaults so collapsing a panel on a phone does not change the desktop workspace.

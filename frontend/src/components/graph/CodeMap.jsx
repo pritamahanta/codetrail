@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { api } from './api.js';
+import { api } from '../../services/api.js';
 import MapViewport from './MapViewport.jsx';
-import { buildCodeMap, evidenceFiles, MAP_LIMITS } from './codeMap.js';
+import { buildCodeMap, evidenceFiles, MAP_LIMITS } from '../../utils/codeMap.js';
 
 export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSelect }) {
   const [graph, setGraph] = useState(null);
