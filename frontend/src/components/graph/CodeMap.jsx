@@ -72,17 +72,17 @@ export default function CodeMap({ snapshotId, commitSha, evidence, onEvidenceSel
         </g>;
       })}
     </MapViewport>
-    {focused && <div className="map-selection"><strong>{focused.path}</strong>
+    {focused && <div className="map-selection mt-3 p-3 border border-solid border-ui-border bg-ui-surface rounded-[8px] wrap-anywhere"><strong>{focused.path}</strong>
       {focused.evidence.length > 0 && <p className="small">Source windows: {focused.evidence.map((item) =>
         <button className="citation-link" type="button" key={item.evidence_id} onClick={() => onEvidenceSelect(item.evidence_id)}>{item.evidence_id}</button>)}</p>}
       {related.length === 0 && <p className="muted small">No resolved imports for this file are shown in this bounded view.</p>}
-      <ul className="map-relations">{related.map((edge) => <li key={edge.id}><span>{byId.get(edge.source).path} → {byId.get(edge.target).path}</span>
+      <ul className="map-relations list-none p-0 m-0 text-[12px]">{related.map((edge) => <li key={edge.id}><span>{byId.get(edge.source).path} → {byId.get(edge.target).path}</span>
         <span className="small"> Import declarations: {edge.sites.map((site, index) => <a key={index} href={site.sourceUrl} target="_blank" rel="noreferrer">line {site.line} ↗ </a>)}</span>
       </li>)}</ul>
     </div>}
-    <details className="map-coverage"><summary>Map coverage and limitations</summary>
+    <details className="map-coverage mt-3.5"><summary>Map coverage and limitations</summary>
     {graph.unresolved > 0 && <p className="muted small">{graph.unresolved} unresolved import records in the loaded pages have no target node. These may be external packages or unsupported resolution.</p>}
-    {graph.warnings.length > 0 && <ul className="map-warnings">{graph.warnings.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+    {graph.warnings.length > 0 && <ul className="text-ui-warning-text pl-[18px] text-[12px]">{graph.warnings.map((text, index) => <li key={index}>{text}</li>)}</ul>}
     <p className="muted small">Bounded view: up to 6 evidence-file lookups, 20 import records per lookup, 12 files and 18 arrows. This is not a complete repository map.</p>
     </details>
   </section>;

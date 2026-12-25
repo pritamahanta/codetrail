@@ -55,7 +55,7 @@ export default function Ask({ snapshotId, view, chatKey, accountScope, ready, al
             event.preventDefault(); event.currentTarget.form.requestSubmit();
           }
         }} />
-      <div className="composer-footer">
+      <div className="composer-footer flex items-end justify-between gap-2.5 py-0.5 px-[3px]">
         {allowSemantic ? <details><summary>Search settings</summary>
           <label className="checkbox"><input type="checkbox" checked={semantic} disabled={!ready || running}
             onChange={(event) => setSemantic(event.target.checked)} />Use semantic search when embeddings are available</label>
@@ -70,7 +70,7 @@ export default function Ask({ snapshotId, view, chatKey, accountScope, ready, al
         </button>
       </div>
     </div>
-    {showExamples && <div className="suggestions" aria-label="Suggested questions">{examples.map((example) =>
+    {showExamples && <div className="suggestions flex gap-1.5 flex-wrap" aria-label="Suggested questions">{examples.map((example) =>
       <button className="secondary" type="button" key={example} disabled={!ready || running}
         onClick={() => setQuestion(example)}>{example}</button>)}</div>}
     {historyControls}

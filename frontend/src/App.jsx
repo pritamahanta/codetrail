@@ -208,7 +208,7 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
     } finally { setBusy(''); }
   }
 
-  return <div className="app-shell">
+  return <div className="app-shell h-dvh flex flex-col overflow-hidden">
     {compactSidebar && <button type="button" className="secondary compact-panel-toggle side-left" ref={sidebarToggle}
       aria-expanded={sidebarOpen} aria-controls="repository-sidebar"
       title={sidebarOpen ? 'Hide repositories' : 'Show repositories'}
@@ -222,18 +222,18 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
     <div className={`workspace ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}
       style={{ '--left-width': `${panelWidths.left}px`, '--right-width': `${panelWidths.right}px`, '--rail-size': `${DIVIDER_SIZE}px` }}>
       <aside id="repository-sidebar" className="connection" aria-label="Repositories" hidden={!sidebarOpen}>
-        <div className="sidebar-brand">
+        <div className="sidebar-brand flex items-center min-w-0">
           <a className="brand" href="/" aria-label="CodeTrail home"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeTrail</a>
         </div>
         <button type="button" className={`secondary new-chat-button ${view.mode === 'draft' ? 'current' : ''}`}
           disabled={!canStartChat || locked} onClick={startChat}>
           <span className="new-chat-icon" aria-hidden="true">＋</span> New chat
         </button>
-        <div className="sidebar-scroll">
+        <div className="sidebar-scroll flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto [scrollbar-width:thin]">
           <details className="repository-group" open={!snapshot}>
             <summary className="sidebar-group-summary">
               <span className="repository-icon" aria-hidden="true">{'{ }'}</span>
-              <span className="repository-summary-text">
+              <span className="repository-summary-text grid flex-1 min-w-0 gap-px">
                 <strong>{snapshot ? repository.name : 'Repositories'}</strong>
                 {snapshot && <small>{snapshot.commit_sha.slice(0, 7)} · {statusLabel[snapshot.status] || snapshot.status}</small>}
               </span>
@@ -242,12 +242,12 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
             {snapshot && <div className="current-version">
               <a className="current-repository-link" href={`https://github.com/${repository.owner}/${repository.name}/tree/${snapshot.commit_sha}`}
                 target="_blank" rel="noreferrer" title="Open this commit on GitHub">{repository.owner}/{repository.name} <span aria-hidden="true">↗</span></a>
-              <div className="current-version-meta">
+              <div className="flex gap-1.5 items-center flex-wrap">
                 <span className="commit-label" title={snapshot.commit_sha}>{snapshot.commit_sha.slice(0, 7)}</span>
                 <span className={`badge ${snapshot.status}`}>{statusLabel[snapshot.status] || snapshot.status}</span>
               </div>
             </div>}
-            <div className="sidebar-main">
+            <div className="sidebar-main flex flex-col gap-2.5 p-2">
               {signInRequired && <p className="muted small sidebar-note">Sign in to analyze a repository.</p>}
               {!config && !configError && <p className="muted small" role="status">Loading settings…</p>}
               {configError && <p className="error small" role="alert">Could not load settings. Refresh the page.</p>}
@@ -261,9 +261,9 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
                 Explore demo <span aria-hidden="true">↗</span>
               </button>}
               {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Source and shared history are public. TypeScript (.ts) only.</p>}
-              <div className="recent-heading"><h2 className="sidebar-heading">Recent versions</h2>
+              <div className="flex justify-between items-center mt-3.5"><h2 className="sidebar-heading">Recent versions</h2>
                 <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
-              <nav aria-label="Recently opened repository versions" className="recent-list">
+              <nav aria-label="Recently opened repository versions" className="flex flex-col gap-1">
                 {!recent.length && <p className="muted small">Analyzed repositories will appear here.</p>}
                 {recent.map((version) => <button key={version.id} type="button" disabled={locked}
                   className={`recent-version ${version.id === activeId ? 'current' : ''}`}
@@ -293,7 +293,7 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
         <details className="settings-group">
           <summary className="sidebar-group-summary"><span className="settings-icon" aria-hidden="true">⚙</span>
             <strong>Settings</strong><span className="disclosure-chevron" aria-hidden="true">›</span></summary>
-          <div className="sidebar-settings">
+          <div className="sidebar-settings px-2 pb-1.5 pt-0">
             {!signInRequired && ['owner', 'public'].includes(config?.write_access) && <details>
               <summary>Owner settings {ownerSet && <span className="owner-label">Token entered</span>}</summary>
               <p className="muted small">{config.write_access === 'public' ? 'Bypass public quotas and enable semantic retrieval.' : 'Owner access enables analyses and investigations; chat ownership is still enforced.'}</p>
@@ -329,11 +329,11 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
         value={panelWidths.left} max={panelWidths.leftMax} controls="repository-sidebar"
         onResize={(value) => resizePanel('left', value)} />}
 
-      <main className="workspace-main">
+      <main className="workspace-main flex flex-col min-h-0 min-w-0 overflow-hidden">
         {(error || notice || (snapshot && snapshot.status !== 'ready')) && <div className="workspace-notices">
           {error && <p role="alert" className="error">{error}</p>}
           {notice && <p role="status" className="notice">{notice}</p>}
-          {snapshot && snapshot.status !== 'ready' && <div className="analysis-status">
+          {snapshot && snapshot.status !== 'ready' && <div className="flex gap-2.5 items-center flex-wrap text-[12px]">
             <span>{snapshot.error || 'Waiting for repository analysis. Status updates automatically.'}</span>
             {writeEnabled && snapshot.status !== 'indexing' && <button className="secondary" disabled={locked} onClick={index}>
               {busy === 'index' ? 'Queuing…' : snapshot.status === 'failed' ? 'Retry analysis' : 'Start analysis'}
@@ -341,7 +341,7 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
             <button className="secondary" disabled={locked} onClick={() => setRevision((n) => n + 1)}>Refresh</button>
           </div>}
         </div>}
-        {!activeId && <div className="welcome">
+        {!activeId && <div className="welcome m-auto p-[30px] max-w-[480px] text-center flex flex-col items-center gap-4">
           <div className="welcome-mark">{'{ }'}</div>
           <h1>Explore a codebase.</h1>
           <p>Ask questions about a public TypeScript repository. Follow the evidence from each answer into its source and imports.</p>
@@ -349,8 +349,8 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
           {config?.demo_snapshot_id && <button className={signInRequired ? 'secondary' : undefined} onClick={openDemo} disabled={locked}>Explore a demo investigation</button>}
           {!sidebarOpen && <button className="secondary" onClick={toggleRepositories}>Open repositories</button>}
         </div>}
-        {activeId && !snapshot && !error && <div className="welcome" role="status">Opening repository version…</div>}
-        {activeId && !snapshot && error && <div className="welcome"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
+        {activeId && !snapshot && !error && <div className="welcome m-auto p-[30px] max-w-[480px] text-center flex flex-col items-center gap-4" role="status">Opening repository version…</div>}
+        {activeId && !snapshot && error && <div className="welcome m-auto p-[30px] max-w-[480px] text-center flex flex-col items-center gap-4"><button className="secondary" onClick={() => setRevision((n) => n + 1)}>Retry opening version</button></div>}
         {snapshot && <History key={`${snapshot.id}:${view.key}`} snapshotId={snapshot.id} view={displayView} chatKey={identity.key} accountScope={scope} signInRequired={signInRequired} onSignIn={onLogin}
           onSavedReport={reportSaved} onNewChat={startChat} canStartChat={canStartChat && !locked}
           ready={snapshot.status === 'ready' && !busy && chats.ready}

@@ -19,11 +19,11 @@ export default function Inspector({ report, item, selection, detailError, onTab,
 
   return <>
     <header className="inspector-header">
-      <div className="inspector-heading"><h2>Investigation details</h2>
+      <div className="inspector-heading flex items-center justify-between gap-2"><h2>Investigation details</h2>
         <button className="secondary panel-toggle inspector-close" type="button" aria-label="Close details"
           title="Close details" onClick={onClose}><span aria-hidden="true">×</span></button></div>
       {item && <p className="selected-question" title={item.question}>{item.question}</p>}
-      <nav className="inspector-tabs" aria-label="Investigation details">
+      <nav className="flex gap-[3px] mt-2" aria-label="Investigation details">
         {[['map', 'Map'], ['sources', 'Sources'], ['activity', 'Activity']].map(([id, label]) =>
           <button key={id} type="button" className={tab === id ? 'tab active' : 'tab'} aria-pressed={tab === id}
             onClick={() => onTab(id)}>{label}{id === 'sources' && report ? ` (${report.evidence.length})` : ''}</button>)}
@@ -39,7 +39,7 @@ export default function Inspector({ report, item, selection, detailError, onTab,
           {!report.evidence.length && <p className="muted">No source evidence was collected.</p>}
           {report.evidence.map((source) => <details className={`source-card${evidenceId === source.evidence_id ? ' selected-source' : ''}`} key={source.evidence_id} id={`evidence-${source.evidence_id}`}>
             <summary><strong>{source.evidence_id}</strong><span>{source.path}:{source.start_line}–{source.end_line}</span></summary>
-            <div className="source-actions">
+            <div className="source-actions flex flex-wrap items-center gap-y-1.5 gap-x-2.5 mt-2">
               <a className="small" href={source.source_url} target="_blank" rel="noreferrer">Open exact commit on GitHub ↗</a>
               <CopyButton label="Copy source" text={source.content} />
             </div>

@@ -50,11 +50,11 @@ export default function MapViewport({ width, height, children }) {
     event.preventDefault();
   }
 
-  return <div className="map-scroll">
-    <div className="map-controls" aria-label="Map navigation">
+  return <div className="overflow-hidden bg-ui-surface border border-solid border-ui-border rounded-[8px]">
+    <div className="map-controls flex items-center justify-end gap-1 pt-1.5 px-2 pb-0" aria-label="Map navigation">
       <button className="secondary" type="button" aria-label="Zoom out" title="Zoom out"
         disabled={view.zoom <= MIN_MAP_ZOOM} onClick={() => zoomBy(1 / MAP_ZOOM_STEP)}>−</button>
-      <span className="map-zoom-level" aria-live="polite">{Math.round(view.zoom * 100)}%</span>
+      <span className="min-w-[38px] text-center text-[11px] text-ui-muted tabular-nums" aria-live="polite">{Math.round(view.zoom * 100)}%</span>
       <button className="secondary" type="button" aria-label="Zoom in" title="Zoom in"
         disabled={view.zoom >= MAX_MAP_ZOOM} onClick={() => zoomBy(MAP_ZOOM_STEP)}>+</button>
       <button className="secondary map-fit" type="button" title="Fit entire map" onClick={() => setView(fitMap())}>Fit</button>

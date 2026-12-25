@@ -15,15 +15,15 @@ const dateText = (value) => new Date(value).toLocaleString();
 const CACHE_LIMIT = 30;
 
 function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
-  return <article className="conversation-turn">
-    <div className="question-row">
-      <div className="question-meta">Question <time dateTime={item.created_at}>{dateText(item.created_at)}</time></div>
-      <div className="question-bubble">{item.question}</div>
+  return <article className="max-w-[780px] mx-auto mt-0 mb-6 flex flex-col gap-4">
+    <div className="flex flex-col items-end gap-[5px]">
+      <div className="text-[11px] text-ui-muted flex gap-2 flex-wrap justify-end">Question <time dateTime={item.created_at}>{dateText(item.created_at)}</time></div>
+      <div className="question-bubble max-w-[90%] bg-ui-accent-subtle py-[11px] px-3.5 rounded-[12px_12px_3px_12px] wrap-anywhere">{item.question}</div>
     </div>
-    <div className={`answer-row ${selected ? 'active-answer' : ''}`}>
+    <div className={`flex items-start gap-2.5 ${selected ? 'active-answer' : ''}`}>
       <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
       <div className="answer-content">
-        <div className="answer-header"><strong>CodeTrail</strong><span className={`badge ${item.status}`}>{statusText(item.status)}</span></div>
+        <div className="flex items-center gap-2 mb-2 flex-wrap"><strong>CodeTrail</strong><span className={`badge ${item.status}`}>{statusText(item.status)}</span></div>
         {!report && !detailError && <p className="muted" role="status">Loading answer…</p>}
         {detailError && <p className="error small" role="alert">{detailError} Use Refresh to retry.</p>}
         {report && <>
@@ -40,7 +40,7 @@ function QuestionAnswer({ item, report, selected, detailError, onSelect }) {
             </section>)}
           {report.uncertainties.length > 0 && <details className="answer-uncertainties"><summary>Uncertainties ({report.uncertainties.length})</summary>
             <ul>{report.uncertainties.map((value, index) => <li key={index}><FormattedText text={value} /></li>)}</ul></details>}
-          <div className="answer-actions">
+          <div className="answer-actions flex gap-1.5 flex-wrap mt-3.5">
             <CopyButton label="Copy answer" text={formatAnswerForCopy(report)} />
             <button type="button" className="secondary" onClick={() => onSelect(item.id, 'map')}>{selected ? 'Selected map' : 'Show code map'}</button>
             <button type="button" className="secondary" onClick={() => onSelect(item.id, 'sources')}>{report.evidence.length} sources</button>
@@ -161,9 +161,9 @@ export default function History({ snapshotId, view, chatKey, accountScope, signI
   const selectedItem = page?.items.find((item) => item.id === selection.id);
   const controlsDisabled = loading || !!pendingQuestion;
   const emptyDraft = view.mode === 'draft' && page?.items.length === 0 && !pendingQuestion && !error;
-  const historyControls = <div className="history-controls">
+  const historyControls = <div className="history-controls flex flex-wrap items-center justify-between gap-y-1 gap-x-2.5">
     <span className="muted small">{view.mode === 'shared' ? 'Shared history' : view.mode === 'draft' ? 'New chat' : view.title} · Independent questions</span>
-    <nav className="history-actions" aria-label="Investigation history" aria-busy={loading}>
+    <nav className="flex flex-wrap items-center gap-1 ml-auto" aria-label="Investigation history" aria-busy={loading}>
       {page && (page.has_more || offset > 0) && <>
         <button className="history-action" type="button" disabled={!page.has_more || controlsDisabled}
           onClick={() => changePage(offset + HISTORY_PAGE_SIZE)}>Older</button>
@@ -176,7 +176,7 @@ export default function History({ snapshotId, view, chatKey, accountScope, signI
     </nav>
   </div>;
   return <div className={`investigation-layout ${inspectorOpen ? '' : 'inspector-closed'}`}>
-    <section className={`chat-panel ${emptyDraft ? 'empty-draft' : ''}`} aria-label="Investigation conversation">
+    <section className={`chat-panel flex flex-col min-h-0 min-w-0 bg-ui-surface ${emptyDraft ? 'empty-draft' : ''}`} aria-label="Investigation conversation">
       <h1 className="sr-only">Investigations</h1>
       <div className="chat-thread" ref={transcript} onScroll={(event) => {
         const element = event.currentTarget;
@@ -184,16 +184,16 @@ export default function History({ snapshotId, view, chatKey, accountScope, signI
       }}>
         {error && <p role="alert" className="error">{error}</p>}
         {loading && !page && <p role="status" className="muted">Loading investigations…</p>}
-        {page?.items.length === 0 && !pendingQuestion && <div className="thread-empty">
+        {page?.items.length === 0 && !pendingQuestion && <div className="thread-empty min-h-[200px] flex flex-col justify-center items-center text-center gap-2.5">
           <span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
           <h2>{view.mode === 'shared' ? 'No shared investigations yet' : ready ? 'What would you like to understand?' : 'Preparing the repository'}</h2>
           <p className="muted">{view.mode === 'shared' ? 'Start a new chat to investigate this repository.' : ready ? 'Choose a suggested question or ask about a feature, module, or import relationship.' : 'Questions become available after source analysis finishes.'}</p>
         </div>}
         {chronologicalReports(page?.items || []).map((item) => <QuestionAnswer key={item.id} item={item} report={reports.get(item.id)}
           selected={selection.id === item.id && inspectorOpen} detailError={detailErrors[item.id]} onSelect={selectReport} />)}
-        {pendingQuestion && <article className="conversation-turn">
-          <div className="question-row"><div className="question-bubble">{pendingQuestion}</div></div>
-          <div className="answer-row"><span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
+        {pendingQuestion && <article className="max-w-[780px] mx-auto mt-0 mb-6 flex flex-col gap-4">
+          <div className="flex flex-col items-end gap-[5px]"><div className="question-bubble max-w-[90%] bg-ui-accent-subtle py-[11px] px-3.5 rounded-[12px_12px_3px_12px] wrap-anywhere">{pendingQuestion}</div></div>
+          <div className="flex items-start gap-2.5"><span className="assistant-avatar" aria-hidden="true">{'{ }'}</span>
             <div className="answer-content"><strong>CodeTrail</strong><LiveProgress progress={progress} /></div></div>
         </article>}
       </div>
@@ -209,7 +209,7 @@ export default function History({ snapshotId, view, chatKey, accountScope, signI
     {!compactInspector && <PanelRail side="right" open={inspectorOpen} toggleRef={inspectorToggle}
       onToggle={() => setInspectorOpen((value) => !value)}
       value={panelWidths.right} max={panelWidths.rightMax} controls="investigation-inspector" onResize={onResizeInspector} />}
-    <aside className="inspector-panel" id="investigation-inspector" ref={inspector} aria-label="Investigation details" hidden={!inspectorOpen}>
+    <aside className="inspector-panel bg-ui-inspector-surface min-w-0 overflow-y-auto" id="investigation-inspector" ref={inspector} aria-label="Investigation details" hidden={!inspectorOpen}>
       <Inspector key={selection.id || 'empty'} report={selectedReport} item={selectedItem} selection={selection}
         detailError={detailErrors[selection.id]} visible={inspectorOpen}
         onClose={() => { setInspectorOpen(false); inspectorToggle.current?.focus(); }}

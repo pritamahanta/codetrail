@@ -25,9 +25,9 @@ export default function AppearanceMenu({ theme, onThemeChange }) {
       <select id="appearance-theme" value={theme} onChange={(event) => onThemeChange(event.target.value)}>
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
       </select>
-      <div className="shortcut-guide">
+      <div className="shortcut-guide grid gap-2 mt-1 pt-2.5">
         <h3>Keyboard shortcuts</h3>
-        {WORKSPACE_SHORTCUTS.map(({ key, label }) => <div className="shortcut-row" key={key}>
+        {WORKSPACE_SHORTCUTS.map(({ key, label }) => <div className="shortcut-row flex flex-wrap justify-between gap-1.5 items-center text-[11px]" key={key}>
           <span>{label}</span><kbd>Alt+Shift+{key.toUpperCase()}</kbd>
         </div>)}
         <p className="muted small">Shortcuts are inactive while editing text or selecting theme options.</p>

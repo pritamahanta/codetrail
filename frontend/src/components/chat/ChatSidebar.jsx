@@ -15,7 +15,7 @@ export default function ChatSidebar({ chats, activeId, view, recent, canRename, 
     catch (error) { setRenameError(error.message); }
   }
 
-  return <section className="saved-chats" aria-label="Saved chats">
+  return <section className="flex flex-col gap-[5px] min-w-0 px-0.5 pb-3 pt-0" aria-label="Saved chats">
     <div className="saved-chats-heading">
       <h2 className="sidebar-heading">Chats</h2>
       <button type="button" className="history-action history-refresh" title="Refresh saved chats" aria-label="Refresh saved chats"
@@ -25,24 +25,24 @@ export default function ChatSidebar({ chats, activeId, view, recent, canRename, 
     {chats.error && <p className="error small" role="alert">{chats.error}</p>}
     {chats.loading && !chats.items.length && <p className="muted small" role="status">Loading chats…</p>}
 
-    <nav className="chat-list" aria-label="Saved conversations">
+    <nav className="chat-list flex flex-col gap-[3px] min-w-0" aria-label="Saved conversations">
       {!chats.items.length && !chats.loading && !chats.error && !identityError && <p className="muted small">No saved chats yet.</p>}
       {chats.items.map((chat) => {
         const selected = view.mode === 'saved' && view.id === chat.id;
         const repo = recent.find((item) => item.id === chat.snapshot_id);
         return <div className={`chat-list-item ${selected ? 'current' : ''}`} key={chat.id}>
-          {editing === chat.id ? <form className="rename-chat" onSubmit={(event) => saveTitle(event, chat)}>
+          {editing === chat.id ? <form className="rename-chat grid gap-[5px] p-1 w-full min-w-0" onSubmit={(event) => saveTitle(event, chat)}>
             <label className="sr-only" htmlFor={`rename-${chat.id}`}>Chat title</label>
             <input id={`rename-${chat.id}`} value={title} required maxLength={120} autoFocus disabled={locked}
               onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && !locked) setEditing(''); }} />
-            <div className="rename-actions"><button type="submit" disabled={locked || !title.trim()}>Save</button>
+            <div className="rename-actions flex gap-1"><button type="submit" disabled={locked || !title.trim()}>Save</button>
               <button type="button" className="secondary" disabled={locked} onClick={() => setEditing('')}>Cancel</button></div>
             {renameError && <p className="error small" role="alert">{renameError}</p>}
           </form> : <>
             <button className="chat-open" type="button" aria-current={selected ? 'true' : undefined} disabled={locked}
               title={chat.title} onClick={() => { setEditing(''); onOpen(chat); }}>
               <span className="chat-row-icon" aria-hidden="true" />
-              <span className="chat-row-text"><strong>{chat.title}</strong>{repo && chat.snapshot_id !== activeId && <small>{repo.label} · {repo.sha.slice(0, 7)}</small>}</span>
+              <span className="chat-row-text grid gap-0.5 min-w-0 flex-1"><strong>{chat.title}</strong>{repo && chat.snapshot_id !== activeId && <small>{repo.label} · {repo.sha.slice(0, 7)}</small>}</span>
             </button>
             {canRename && <button type="button" className="chat-rename" disabled={locked} aria-label={`Rename chat: ${chat.title}`}
               title="Rename chat" onClick={() => { setEditing(chat.id); setTitle(chat.title); setRenameError(''); }}>✎</button>}

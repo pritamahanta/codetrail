@@ -2,8 +2,8 @@ import { progressLabel } from '../../services/investigationStream.js';
 
 export default function LiveProgress({ progress }) {
   const done = progress.calls.filter((call) => call.status !== 'running').length;
-  return <div className="live-progress">
-    <div className="live-progress-status" role="status">
+  return <div className="mt-[9px] grid gap-2 text-[12px]">
+    <div className="flex items-center gap-2 text-ui-primary font-semibold min-w-0" role="status">
       <span className="progress-spinner" aria-hidden="true" />
       <span>{progressLabel(progress)}</span>
     </div>
