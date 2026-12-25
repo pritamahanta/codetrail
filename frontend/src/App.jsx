@@ -260,7 +260,7 @@ function Workspace({ auth, theme, setTheme, onLogin, onLogout, loginError }) {
               {config?.demo_snapshot_id && <button type="button" className="secondary demo-button" disabled={locked} onClick={openDemo}>
                 Explore demo <span aria-hidden="true">↗</span>
               </button>}
-              {anonymousPublic && <p className="muted small sidebar-note">Public access has daily limits. Source and shared history are public. TypeScript (.ts) only.</p>}
+              {anonymousPublic && <p className="muted small sidebar-note">Public access depends on service availability. Source and shared history are public. TypeScript (.ts) only.</p>}
               <div className="flex justify-between items-center mt-3.5"><h2 className="sidebar-heading">Recent versions</h2>
                 <span className="muted small" title="Saved in this browser">{recent.length}</span></div>
               <nav aria-label="Recently opened repository versions" className="flex flex-col gap-1">

@@ -76,6 +76,20 @@ class HostedAccessTests(unittest.TestCase):
         with TestClient(create_app(settings)) as client:
             self.assertEqual(client.post('/api/repositories', json=payload).status_code, 429)
 
+    def test_guest_daily_quota_can_be_disabled_without_opening_protected_routes(self):
+        settings = self.settings(environment='production', write_token='private-owner-token',
+                                 public_access_enabled=True, public_client_daily_analyses=1,
+                                 public_guest_daily_limits_enabled=False)
+        with TestClient(create_app(settings)) as client, patch('app.access.reserve_public_quota') as reserve:
+            payload = {'url': 'https://github.com/example/demo'}
+            self.assertEqual(client.post('/api/repositories', json=payload).status_code, 201)
+            self.assertEqual(client.post('/repositories', json=payload).status_code, 200)
+            self.assertEqual(client.post('/api/repositories', json=payload,
+                                         headers={'Authorization': 'Bearer wrong'}).status_code, 401)
+            self.assertEqual(client.post('/api/snapshots/12345678-1234-4123-8123-123456789abc/search',
+                                         json={'query': 'test'}).status_code, 401)
+            reserve.assert_not_called()
+
     def test_public_write_fails_closed_when_quota_storage_is_unavailable(self):
         settings = self.settings(environment='production', write_token='private-owner-token',
                                  public_access_enabled=True)

@@ -108,6 +108,9 @@ def install_write_access(app, settings):
                 except HTTPException as exc:
                     return JSONResponse({'detail': exc.detail}, status_code=exc.status_code, headers=exc.headers)
             return await call_next(request)
+        # Guest-only switch: keep public-write restrictions and the concurrency guard.
+        if not settings.public_guest_daily_limits_enabled:
+            return await call_next(request)
         investigation = action == 'investigate'
         global_limit = settings.public_daily_investigations if investigation else settings.public_daily_analyses
         client_limit = settings.public_client_daily_investigations if investigation else settings.public_client_daily_analyses
